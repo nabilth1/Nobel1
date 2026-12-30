@@ -1,0 +1,8 @@
+{
+  "name": "رياضيات",
+  "description": "تطبيق تعليمي تفاعلي لدراسة الرياضيات من الصفر بنظام المربعات المستقلة والخطوات التدرجية.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
