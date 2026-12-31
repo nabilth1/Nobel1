@@ -1,0 +1,478 @@
+"use strict";
+
+(function () {
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function readBracedGroup(str, startIdx) {
+    if (str[startIdx] !== "{") return null;
+    let depth = 0;
+    for (let i = startIdx; i < str.length; i++) {
+      if (str[i] === "{") depth++;
+      else if (str[i] === "}") {
+        depth--;
+        if (depth === 0) {
+          return { content: str.slice(startIdx + 1, i), endIdx: i + 1 };
+        }
+      }
+    }
+    return null;
+  }
+
+  function isBalancedBraces(str) {
+    let depth = 0;
+    for (let i = 0; i < str.length; i++) {
+      if (str[i] === "{") depth++;
+      else if (str[i] === "}") {
+        depth--;
+        if (depth < 0) return false;
+      }
+    }
+    return depth === 0;
+  }
+
+  function parseMathTokens(raw) {
+    let out = "";
+    let i = 0;
+    const s = String(raw || "");
+    while (i < s.length) {
+      if (s.startsWith("\\frac{", i)) {
+        const num = readBracedGroup(s, i + 5);
+        if (num && s[num.endIdx] === "{") {
+          const den = readBracedGroup(s, num.endIdx);
+          if (den) {
+            out += '<span class="fb-frac"><span class="fb-num">' + parseMathTokens(num.content) + '</span><span class="fb-den">' + parseMathTokens(den.content) + "</span></span>";
+            i = den.endIdx;
+            continue;
+          }
+        }
+      }
+      if (s.startsWith("\\sqrt{", i)) {
+        const body = readBracedGroup(s, i + 5);
+        if (body) {
+          out += '<span class="fb-rad">√<span class="fb-rad-body">' + parseMathTokens(body.content) + "</span></span>";
+          i = body.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("\\cbrt{", i)) {
+        const body = readBracedGroup(s, i + 5);
+        if (body) {
+          out += '<span class="fb-rad"><sup>3</sup>√<span class="fb-rad-body">' + parseMathTokens(body.content) + "</span></span>";
+          i = body.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("\\abs{", i)) {
+        const body = readBracedGroup(s, i + 4);
+        if (body) {
+          out += '<span class="fb-abs">' + parseMathTokens(body.content) + "</span>";
+          i = body.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("^{", i)) {
+        const sup = readBracedGroup(s, i + 1);
+        if (sup) {
+          out += "<sup>" + parseMathTokens(sup.content) + "</sup>";
+          i = sup.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("_{", i)) {
+        const sub = readBracedGroup(s, i + 1);
+        if (sub) {
+          out += "<sub>" + parseMathTokens(sub.content) + "</sub>";
+          i = sub.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("\\text{", i)) {
+        const txt = readBracedGroup(s, i + 5);
+        if (txt) {
+          out += escapeHtml(txt.content);
+          i = txt.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("\\setminus", i)) {
+        out += " ∖ ";
+        i += 9;
+        continue;
+      }
+      if (s.startsWith("\\circ", i)) {
+        out += "°";
+        i += 5;
+        continue;
+      }
+      if (s[i] === "^" && i + 1 < s.length && /[A-Za-z0-9+\-′']/.test(s[i + 1])) {
+        out += "<sup>" + escapeHtml(s[i + 1]) + "</sup>";
+        i += 2;
+        continue;
+      }
+      if (s[i] === "_" && i + 1 < s.length && /[A-Za-z0-9]/.test(s[i + 1])) {
+        out += "<sub>" + escapeHtml(s[i + 1]) + "</sub>";
+        i += 2;
+        continue;
+      }
+      out += escapeHtml(s[i]);
+      i++;
+    }
+    return out;
+  }
+
+  // Runs ONCE at top-level after toLatexCore to prevent double-backslash bugs (e.g., \\ln)
+  function replaceMathSymbols(s) {
+    return s
+      .replace(/−/g, "-")
+      .replace(/×/g, " \\times ")
+      .replace(/÷/g, " \\div ")
+      .replace(/·/g, " \\cdot ")
+      .replace(/±/g, " \\pm ")
+      .replace(/∓/g, " \\mp ")
+      .replace(/≤/g, " \\le ")
+      .replace(/≥/g, " \\ge ")
+      .replace(/≠/g, " \\ne ")
+      .replace(/∈/g, " \\in ")
+      .replace(/∉/g, " \\notin ")
+      .replace(/⊂/g, " \\subset ")
+      .replace(/∩/g, " \\cap ")
+      .replace(/∪/g, " \\cup ")
+      .replace(/∅/g, " \\varnothing ")
+      .replace(/∞/g, " \\infty ")
+      .replace(/⇒/g, " \\Rightarrow ")
+      .replace(/⇔/g, " \\Leftrightarrow ")
+      .replace(/→/g, " \\to ")
+      .replace(/∃/g, " \\exists ")
+      .replace(/∂/g, " \\partial ")
+      .replace(/∘/g, " \\circ ")
+      .replace(/∫/g, " \\int ")
+      .replace(/…/g, " \\ldots ")
+      .replace(/Δ/g, " \\Delta ")
+      .replace(/Σ_/g, "\\sum_")
+      .replace(/Π_/g, "\\prod_")
+      .replace(/Σ/g, " \\Sigma ")
+      .replace(/Π/g, " \\Pi ")
+      .replace(/α/g, " \\alpha ")
+      .replace(/β/g, " \\beta ")
+      .replace(/θ/g, " \\theta ")
+      .replace(/ε/g, " \\varepsilon ")
+      .replace(/π/g, " \\pi ")
+      .replace(/ℕ/g, " \\mathbb{N} ")
+      .replace(/ℚ/g, " \\mathbb{Q} ")
+      .replace(/ℝ/g, " \\mathbb{R} ")
+      .replace(/ℤ/g, " \\mathbb{Z} ")
+      .replace(/𝕊/g, " \\mathbb{S} ")
+      .replace(/𝕀/g, " \\mathbb{I} ")
+      .replace(/✓/g, " \\checkmark ")
+      .replace(/°/g, "^{\\circ}")
+      .replace(/√([0-9]+(?:\.[0-9]+)?|[A-Za-zπ])/g, "\\sqrt{$1}")
+      .replace(/∛([0-9]+(?:\.[0-9]+)?|[A-Za-zπ])/g, "\\sqrt[3]{$1}")
+      .replace(/(^|[^\\A-Za-z])lim_/g, "$1\\lim_")
+      .replace(/(^|[^\\A-Za-z])ln(?=[\s(\\|])/g, "$1\\ln")
+      .replace(/(^|[^\\A-Za-z])log(?=[_\s(\\|])/g, "$1\\log")
+      .replace(/(^|[^\\A-Za-z])sin(?=[\s(\\|])/g, "$1\\sin")
+      .replace(/(^|[^\\A-Za-z])cos(?=[\s(\\|])/g, "$1\\cos")
+      .replace(/(^|[^\\A-Za-z])tan(?=[\s(\\|])/g, "$1\\tan")
+      .replace(/(^|[^\\A-Za-z])cot(?=[\s(\\|])/g, "$1\\cot")
+      .replace(/(^|[^\\A-Za-z])det(?=[\s(\\|])/g, "$1\\det")
+      .replace(/(^|[^\\A-Za-z])min\(/g, "$1\\min(")
+      .replace(/(^|[^\\A-Za-z])Adj\(/g, "$1\\mathrm{Adj}(")
+      // Wrap Arabic connector words appearing inside formulas with \text{}
+      .replace(/([\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+)*)/g, "\\text{$1}");
+  }
+
+  function toLatexCore(raw) {
+    let out = "";
+    let i = 0;
+    const s = String(raw || "");
+    const openSetDepths = [];
+    let braceDepth = 0;
+
+    while (i < s.length) {
+      // Preserve known LaTeX matrix/environment commands verbatim
+      if (s.startsWith("\\begin{", i)) {
+        const endEnv = s.indexOf("\\end{", i);
+        if (endEnv !== -1) {
+          const closeBrace = s.indexOf("}", endEnv + 5);
+          if (closeBrace !== -1) {
+            out += s.slice(i, closeBrace + 1);
+            i = closeBrace + 1;
+            continue;
+          }
+        }
+      }
+      if (s.startsWith("\\text{", i)) {
+        const body = readBracedGroup(s, i + 5);
+        if (body) {
+          out += "\\text{" + body.content + "}";
+          i = body.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("\\frac{", i)) {
+        const num = readBracedGroup(s, i + 5);
+        if (num && s[num.endIdx] === "{") {
+          const den = readBracedGroup(s, num.endIdx);
+          if (den) {
+            out += "\\frac{" + toLatexCore(num.content) + "}{" + toLatexCore(den.content) + "}";
+            i = den.endIdx;
+            continue;
+          }
+        }
+      }
+      if (s.startsWith("\\sqrt[", i)) {
+        const endIdx = s.indexOf("]{", i + 6);
+        if (endIdx !== -1) {
+          const body = readBracedGroup(s, endIdx + 1);
+          if (body) {
+            out += "\\sqrt[" + s.slice(i + 6, endIdx) + "]{" + toLatexCore(body.content) + "}";
+            i = body.endIdx;
+            continue;
+          }
+        }
+      }
+      if (s.startsWith("\\sqrt{", i)) {
+        const body = readBracedGroup(s, i + 5);
+        if (body) {
+          out += "\\sqrt{" + toLatexCore(body.content) + "}";
+          i = body.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("\\cbrt{", i)) {
+        const body = readBracedGroup(s, i + 5);
+        if (body) {
+          out += "\\sqrt[3]{" + toLatexCore(body.content) + "}";
+          i = body.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("\\abs{", i)) {
+        const body = readBracedGroup(s, i + 4);
+        if (body) {
+          out += "\\left|" + toLatexCore(body.content) + "\\right|";
+          i = body.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("^{", i)) {
+        const sup = readBracedGroup(s, i + 1);
+        if (sup) {
+          out += "^{" + toLatexCore(sup.content) + "}";
+          i = sup.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("_{", i)) {
+        const sub = readBracedGroup(s, i + 1);
+        if (sub) {
+          out += "_{" + toLatexCore(sub.content) + "}";
+          i = sub.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("\\setminus", i)) {
+        out += " \\setminus ";
+        i += 9;
+        continue;
+      }
+      if (s.startsWith("\\mathbb{", i)) {
+        const body = readBracedGroup(s, i + 7);
+        if (body) {
+          out += "\\mathbb{" + body.content + "}";
+          i = body.endIdx;
+          continue;
+        }
+      }
+      if (s.startsWith("\\mathrm{", i)) {
+        const body = readBracedGroup(s, i + 7);
+        if (body) {
+          out += "\\mathrm{" + body.content + "}";
+          i = body.endIdx;
+          continue;
+        }
+      }
+      if (s[i] === "\\" && i + 1 < s.length && s[i + 1] === " ") {
+        out += " \\setminus ";
+        i += 2;
+        continue;
+      }
+      if (s[i] === "\\" && i + 1 < s.length && (s[i + 1] === "{" || s[i + 1] === "}")) {
+        out += s.slice(i, i + 2);
+        i += 2;
+        continue;
+      }
+      // Known single backslash command words stay intact
+      if (s[i] === "\\" && i + 1 < s.length && /[A-Za-z]/.test(s[i + 1])) {
+        let j = i + 1;
+        while (j < s.length && /[A-Za-z]/.test(s[j])) j++;
+        out += s.slice(i, j);
+        i = j;
+        continue;
+      }
+      if (s[i] === "{") {
+        braceDepth++;
+        openSetDepths.push(braceDepth);
+        out += "\\{";
+        i++;
+        continue;
+      }
+      if (s[i] === "}") {
+        if (openSetDepths.length > 0 && openSetDepths[openSetDepths.length - 1] === braceDepth) {
+          openSetDepths.pop();
+          out += "\\}";
+        } else {
+          out += "}";
+        }
+        braceDepth = Math.max(0, braceDepth - 1);
+        i++;
+        continue;
+      }
+      if (s[i] === "^" && i + 1 < s.length && /[A-Za-z0-9+\-′']/.test(s[i + 1])) {
+        out += "^{" + (s[i + 1] === "′" ? "'" : s[i + 1]) + "}";
+        i += 2;
+        continue;
+      }
+      if (s[i] === "_" && i + 1 < s.length && /[A-Za-z0-9]/.test(s[i + 1])) {
+        out += "_{" + s[i + 1] + "}";
+        i += 2;
+        continue;
+      }
+      if (s[i] === " ") {
+        if (s.startsWith("   ", i)) {
+          out += " \\quad ";
+          i += 3;
+          continue;
+        }
+        out += " ";
+        i++;
+        continue;
+      }
+      out += s[i];
+      i++;
+    }
+    return out;
+  }
+
+  function toLatex(raw) {
+    const core = toLatexCore(String(raw || ""));
+    return replaceMathSymbols(core).replace(/′/g, "'");
+  }
+
+  function hasKatex() {
+    return typeof window !== "undefined" && window.katex && typeof window.katex.renderToString === "function";
+  }
+
+  function renderLatexString(expr, displayMode) {
+    const clean = String(expr == null ? "" : expr).trim();
+    if (!clean) return "";
+    const latex = toLatex(clean);
+    if (hasKatex() && isBalancedBraces(clean)) {
+      try {
+        return window.katex.renderToString(latex, {
+          throwOnError: false,
+          displayMode: !!displayMode,
+          strict: false,
+          trust: false
+        });
+      } catch (_err) {
+        // Fallback below
+      }
+    }
+    return '<span class="fb-math">' + parseMathTokens(clean) + "</span>";
+  }
+
+  function renderBlock(expr) {
+    const clean = String(expr == null ? "" : expr).trim();
+    if (!clean) return "";
+    // If string contains purely Arabic prose mixed with operators (rare legacy formulas), split gracefully
+    const hasArabicWords = /[\u0600-\u06FF]{2,}/.test(clean) && !/\\(frac|sqrt|cbrt|abs|sum|prod|lim|int|begin|ln|log|sin|cos|tan|det|text)/.test(clean);
+    if (hasArabicWords) {
+      return '<div class="math-display math-display-mixed" dir="ltr"><bdi dir="ltr">' + renderLatexString(clean, true) + "</bdi></div>";
+    }
+    return '<div class="math-display" dir="ltr"><bdi dir="ltr">' + renderLatexString(clean, true) + "</bdi></div>";
+  }
+
+  function renderInlineMath(expr) {
+    const clean = String(expr == null ? "" : expr).trim();
+    if (!clean) return "";
+    return '<bdi class="math-inline" dir="ltr">' + renderLatexString(clean, false) + "</bdi>";
+  }
+
+  // Wraps raw inline symbols, negative numbers, and simple fractions in RTL text
+  // when author omitted explicit \( ... \) delimiters
+  function wrapResidualMathInProse(text) {
+    if (!text) return "";
+    const pattern = /(ℕ|ℤ|ℚ|ℝ|𝕊|𝕀|∅|∞|⇒|⇔|≤|≥|≠|∈|∉|⊂|∩|∪|Δ|Σ|Π|π|√\d+|∛\d+|[−-]\d+(?:\.\d+)?(?:\^\{[^}]+\}|\^\d+)?|\b\d+\/\d+\b|\bq\s*≠\s*0\b)/g;
+    let last = 0;
+    let out = "";
+    let m;
+    while ((m = pattern.exec(text)) !== null) {
+      if (m.index > last) out += escapeHtml(text.slice(last, m.index));
+      const token = m[0];
+      out += renderInlineMath(token);
+      last = pattern.lastIndex;
+    }
+    if (last < text.length) out += escapeHtml(text.slice(last));
+    return out;
+  }
+
+  function renderInlineText(text) {
+    const raw = String(text == null ? "" : text);
+    if (!raw) return "";
+    const re = /\\\(([\s\S]*?)\\\)/g;
+    let last = 0;
+    let out = "";
+    let match;
+    while ((match = re.exec(raw)) !== null) {
+      if (match.index > last) {
+        out += wrapResidualMathInProse(raw.slice(last, match.index));
+      }
+      out += renderInlineMath(match[1]);
+      last = re.lastIndex;
+    }
+    if (last < raw.length) {
+      out += wrapResidualMathInProse(raw.slice(last));
+    }
+    return out;
+  }
+
+  function renderFormulaOption(raw) {
+    const clean = String(raw == null ? "" : raw).trim();
+    if (!clean) return "";
+    const hasArabic = /[\u0600-\u06FF]/.test(clean);
+    if (hasArabic && !clean.includes("\\(")) {
+      return renderInlineText(clean);
+    }
+    if (clean.includes("\\(")) {
+      return renderInlineText(clean);
+    }
+    return renderInlineMath(clean);
+  }
+
+  // Converts simple keypad input string into crisp preview HTML
+  function renderKeypadPreview(expr) {
+    const clean = String(expr == null ? "" : expr).trim();
+    if (!clean) return '<span class="kp-placeholder">معاينة المعادلة ستظهر هنا…</span>';
+    return renderInlineMath(clean);
+  }
+
+  window.MASAR_TEX = {
+    escapeHtml,
+    toLatex,
+    parseMathTokens,
+    isBalancedBraces,
+    renderBlock,
+    renderInlineMath,
+    renderInlineText,
+    renderFormulaOption,
+    renderKeypadPreview
+  };
+})();
