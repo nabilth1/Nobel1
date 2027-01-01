@@ -1,9 +1,10 @@
 "use strict";
 
 (function () {
-  const { STAGES, MODULES, STAGE_EXAMS, getExamFormulas } = window.MASAR_DATA;
+  const { STAGES, MODULES, getExamFormulas } = window.MASAR_DATA;
   const TEX = window.MASAR_TEX;
   const EVAL = window.MASAR_EVAL;
+  const AUDIO = window.MASAR_AUDIO;
   const VISUALS = window.MASAR_VISUAL_AIDS;
   const SMART = window.MASAR_SMART_INPUT;
   const STORAGE = window.MASAR_STORAGE;
@@ -13,6 +14,15 @@
   const FONT_MIN = 15;
   const FONT_MAX = 23;
   const FONT_STEP = 2;
+
+  // Strict Linear Sequential Path inside EVERY unit (NO top tab bar!)
+  const STEP_ORDER = ["explain", "pitfalls", "train", "exam"];
+  const STEP_TITLES = {
+    explain: "أولاً — التأسيس",
+    pitfalls: "ثانياً — الفخوخ والتنبيهات",
+    train: "ثالثاً — التدريب",
+    exam: "رابعاً — الامتحان"
+  };
 
   const isDevMode = new URLSearchParams(window.location.search).get("dev") === "1";
 
@@ -26,22 +36,14 @@
       needsReviewIds: new Set(saved.needsReviewIds),
       guidedState: saved.guidedState,
       examAttempts: saved.examAttempts,
-      collapsedStages: new Set(saved.collapsedStages),
-      placementResult: saved.placementResult,
-      stageExams: saved.stageExams,
+      stepProgress: saved.stepProgress || {}, // { [moduleId]: 0..4 }
 
-      // UI filters
-      statusFilter: "all", // all | needs_review | in_progress | completed
-      complexityFilter: "all", // all | foundational | rules_heavy
-      stageFilter: "all",
       searchQuery: "",
 
-      // Lesson / Stage exam view
+      // Active unit (strict linear steps)
       activeModuleId: null,
-      activeTab: "explain", // explain | pitfalls | train | exam
-      examActive: false,
+      activeStep: "explain", // explain | pitfalls | train | exam
       examSubmitted: false,
-      stageExamActive: false,
       quizSelected: null,
 
       // Cheatsheet drawer
@@ -50,7 +52,7 @@
       csStage: "all",
       csPrintErrata: true,
 
-      // Header quick menu
+      // Header menu
       menuOpen: false
     };
   }
@@ -69,26 +71,18 @@
       needsReviewIds: state.needsReviewIds,
       guidedState: state.guidedState,
       examAttempts: state.examAttempts,
-      collapsedStages: state.collapsedStages,
-      placementResult: state.placementResult,
-      stageExams: state.stageExams
+      stepProgress: state.stepProgress
     });
   }
 
   function reloadFromStorage(toastMsg) {
-    const prevUi = {
-      statusFilter: state.statusFilter,
-      complexityFilter: state.complexityFilter,
-      stageFilter: state.stageFilter,
-      searchQuery: state.searchQuery
-    };
-    state = Object.assign(hydrateState(), prevUi);
+    const q = state.searchQuery;
+    state = hydrateState();
+    state.searchQuery = q;
     applyThemeAndFont();
     renderHeaderState();
     renderProgressStrip();
-    renderPlacementBanner();
-    renderFilters();
-    renderRoadmap();
+    renderModulesGrid();
     if (toastMsg) showToast(toastMsg);
   }
 
@@ -107,23 +101,55 @@
     toastTimer = setTimeout(() => { el.hidden = true; }, 2900);
   }
 
-  function getModuleStatus(id) {
-    if (state.needsReviewIds.has(id)) return "needs_review";
-    if (state.completedIds.has(id)) return "completed";
-    if (state.inProgressIds.has(id)) return "in_progress";
-    return "new";
-  }
+  // Computes student's training level label + exact progress % for the minimal main unit card
+  function computeUnitProgress(modId) {
+    const mod = MODULES.find((m) => m.id === modId);
+    const totalEx = mod && Array.isArray(mod.guidedExercises) ? mod.guidedExercises.length : 5;
+    let exDone = 0;
+    for (let i = 0; i < totalEx; i++) {
+      if (Number(state.guidedState[`${modId}:${i}`] || 0) >= 4) exDone++;
+    }
 
-  function getStatusMeta(status) {
-    if (status === "completed") return { label: "مكتمل", cls: "is-success" };
-    if (status === "needs_review") return { label: "يحتاج مراجعة", cls: "is-review" };
-    if (status === "in_progress") return { label: "قيد الدراسة", cls: "is-progress" };
-    return { label: "لم يبدأ", cls: "is-neutral" };
-  }
+    const reachedStep = Number(state.stepProgress[modId] || 0); // 0..4
+    const exam = state.examAttempts[modId];
+    const hasPassedExam = !!(exam && exam.ok);
 
-  function getStageLabel(stageId) {
-    const found = STAGES.find((s) => s.id === stageId);
-    return found ? found.shortLabel : stageId;
+    let pct = 0;
+    if (state.completedIds.has(modId) || hasPassedExam) {
+      pct = 100;
+    } else {
+      // Weighted cleanly: step 1 (20%) + step 2 (20%) + training exercises (35%) + exam attempt (25%)
+      const foundationPts = reachedStep >= 1 ? 20 : 0;
+      const pitfallsPts = reachedStep >= 2 ? 20 : 0;
+      const trainPts = Math.round((exDone / Math.max(1, totalEx)) * 35);
+      const examPts = exam ? Math.round(((exam.score || 0) / Math.max(1, exam.total || 10)) * 25) : 0;
+      pct = Math.min(99, foundationPts + pitfallsPts + trainPts + examPts);
+      if (pct === 0 && state.inProgressIds.has(modId)) pct = 10;
+    }
+
+    let levelLabel = "لم يبدأ";
+    let statusClass = "is-new";
+    if (state.needsReviewIds.has(modId)) {
+      levelLabel = "إعادة مراجعة";
+      statusClass = "is-review";
+    } else if (pct >= 100) {
+      levelLabel = "مكتمل";
+      statusClass = "is-done";
+    } else if (reachedStep >= 4 || exam) {
+      levelLabel = "مستوى: الامتحان";
+      statusClass = "is-progress";
+    } else if (reachedStep >= 3 || exDone > 0) {
+      levelLabel = `مستوى: التدريب (${exDone}/${totalEx})`;
+      statusClass = "is-progress";
+    } else if (reachedStep >= 2) {
+      levelLabel = "مستوى: الفخوخ والتنبيهات";
+      statusClass = "is-progress";
+    } else if (reachedStep >= 1 || state.inProgressIds.has(modId)) {
+      levelLabel = "مستوى: التأسيس";
+      statusClass = "is-progress";
+    }
+
+    return { pct, levelLabel, statusClass };
   }
 
   const ROUTE_ICON_SVG = `
@@ -133,26 +159,6 @@
       <circle cx="20" cy="8" r="1.4" fill="currentColor"/>
     </svg>
   `;
-
-  function getFilteredModules() {
-    const q = state.searchQuery.trim().toLowerCase();
-    return MODULES.filter((m) => {
-      if (state.statusFilter !== "all" && getModuleStatus(m.id) !== state.statusFilter) return false;
-      if (state.complexityFilter !== "all" && m.complexityLevel !== state.complexityFilter) return false;
-      if (state.stageFilter !== "all" && m.stage !== state.stageFilter) return false;
-      if (q) {
-        const hay = [
-          String(m.id),
-          m.title,
-          m.coreIdea,
-          (m.searchKeywords || []).join(" "),
-          getStageLabel(m.stage)
-        ].join(" ").toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }
 
   function renderHeaderState() {
     const betaEl = document.getElementById("beta-badge");
@@ -181,289 +187,88 @@
     const container = document.getElementById("progress-strip");
     if (!container) return;
     const total = MODULES.length;
-    const doneCount = state.completedIds.size;
-    const progCount = Array.from(state.inProgressIds).filter(
-      (id) => !state.completedIds.has(id) && !state.needsReviewIds.has(id)
-    ).length;
+    const sumPct = MODULES.reduce((acc, m) => acc + computeUnitProgress(m.id).pct, 0);
+    const avgPct = Math.round(sumPct / Math.max(1, total));
+    const doneCount = MODULES.filter((m) => computeUnitProgress(m.id).pct >= 100).length;
     const revCount = state.needsReviewIds.size;
-    const pct = Math.round((doneCount / total) * 100);
 
     container.innerHTML = `
       <div class="progress-stats">
-        <span class="stat-item"><span class="stat-dot is-done"></span>مكتمل: ${doneCount}/${total} (${pct}%)</span>
-        <span class="stat-item"><span class="stat-dot is-prog"></span>قيد الدراسة: ${progCount}</span>
-        <span class="stat-item"><span class="stat-dot is-rev" style="background:var(--error)"></span>يحتاج مراجعة: ${revCount}</span>
+        <span class="stat-item"><span class="stat-dot is-done"></span>الوحدات المكتملة: ${doneCount} / ${total}</span>
+        <span class="stat-item"><span class="stat-dot is-prog"></span>التقدّم العام: ${avgPct}%</span>
+        <span class="stat-item"><span class="stat-dot is-rev"></span>لإعادة المراجعة: ${revCount}</span>
       </div>
-      <div class="progress-bar-wrap" aria-label="نسبة التقدم ${pct}%">
-        <div class="progress-bar-fill" style="width:${pct}%"></div>
+      <div class="progress-bar-wrap" aria-label="نسبة التقدم العام ${avgPct}%">
+        <div class="progress-bar-fill" style="width:${avgPct}%"></div>
       </div>
     `;
   }
 
-  function renderPlacementBanner() {
-    const host = document.getElementById("placement-banner");
-    if (!host) return;
-    const pr = state.placementResult;
-    if (!pr || !pr.recommendedStartId) {
-      host.hidden = true;
-      return;
-    }
-    const mod = MODULES.find((m) => m.id === pr.recommendedStartId);
-    host.hidden = false;
-    host.innerHTML = `
-      <div>
-        <strong>توصية تحديد المستوى (${pr.score}/${pr.total}):</strong>
-        نقطة الانطلاق المقترحة: <strong>${String(pr.recommendedStartId).padStart(2, "0")} — ${TEX.escapeHtml(mod ? mod.title : "")}</strong>
-      </div>
-      <button type="button" class="btn btn-primary" style="min-height:38px;padding:4px 12px" id="pb-jump-btn">ابدأ الآن</button>
-    `;
-    host.querySelector("#pb-jump-btn").onclick = () => openModule(pr.recommendedStartId);
-  }
+  // ULTRA-CLEAN MINIMAL HOME CARDS: Big Unit Title ONLY + Training Level + Progress %
+  function renderModulesGrid() {
+    const grid = document.getElementById("modules-grid");
+    if (!grid) return;
 
-  function renderFilters() {
-    const statusRow = document.getElementById("status-chips");
-    if (statusRow) {
-      const counts = {
-        all: MODULES.length,
-        needs_review: MODULES.filter((m) => getModuleStatus(m.id) === "needs_review").length,
-        in_progress: MODULES.filter((m) => getModuleStatus(m.id) === "in_progress").length,
-        completed: MODULES.filter((m) => getModuleStatus(m.id) === "completed").length
-      };
-      const items = [
-        { id: "all", label: "الكل", cls: "" },
-        { id: "needs_review", label: "يحتاج مراجعة", cls: "is-alert" },
-        { id: "in_progress", label: "قيد الدراسة", cls: "is-amber" },
-        { id: "completed", label: "مكتمل", cls: "" }
-      ];
-      statusRow.innerHTML = items
-        .map(
-          (it) => `<button type="button" class="filter-chip ${it.cls} ${state.statusFilter === it.id ? "is-active" : ""}" data-status="${it.id}">
-            ${it.label}<span class="chip-count">(${counts[it.id]})</span>
-          </button>`
-        )
-        .join("");
-      statusRow.querySelectorAll("[data-status]").forEach((btn) => {
-        btn.onclick = () => {
-          state.statusFilter = btn.getAttribute("data-status");
-          renderFilters();
-          renderRoadmap();
-        };
-      });
-    }
+    const q = state.searchQuery.trim().toLowerCase();
+    const list = MODULES.filter((m) => {
+      if (!q) return true;
+      return m.title.toLowerCase().includes(q) || String(m.id).includes(q);
+    });
 
-    const compRow = document.getElementById("complexity-chips");
-    if (compRow) {
-      const counts = {
-        all: MODULES.length,
-        foundational: MODULES.filter((m) => m.complexityLevel === "foundational").length,
-        rules_heavy: MODULES.filter((m) => m.complexityLevel === "rules_heavy").length
-      };
-      const items = [
-        { id: "all", label: "الكل", cls: "" },
-        { id: "foundational", label: "تأسيس مباشر", cls: "" },
-        { id: "rules_heavy", label: "قواعد متقدمة", cls: "is-amber" }
-      ];
-      compRow.innerHTML = items
-        .map(
-          (it) => `<button type="button" class="filter-chip ${it.cls} ${state.complexityFilter === it.id ? "is-active" : ""}" data-comp="${it.id}">
-            ${it.label}<span class="chip-count">(${counts[it.id]})</span>
-          </button>`
-        )
-        .join("");
-      compRow.querySelectorAll("[data-comp]").forEach((btn) => {
-        btn.onclick = () => {
-          state.complexityFilter = btn.getAttribute("data-comp");
-          renderFilters();
-          renderRoadmap();
-        };
-      });
-    }
-
-    const stageRow = document.getElementById("stage-chips");
-    if (stageRow) {
-      stageRow.innerHTML = STAGES.map((st) => {
-        const count = st.id === "all" ? MODULES.length : MODULES.filter((m) => m.stage === st.id).length;
-        return `<button type="button" class="filter-chip ${state.stageFilter === st.id ? "is-active" : ""}" data-stage="${st.id}">
-          ${st.shortLabel}<span class="chip-count">(${count})</span>
-        </button>`;
-      }).join("");
-      stageRow.querySelectorAll("[data-stage]").forEach((btn) => {
-        btn.onclick = () => {
-          state.stageFilter = btn.getAttribute("data-stage");
-          renderFilters();
-          renderRoadmap();
-        };
-      });
-    }
-  }
-
-  function renderRoadmap() {
-    const host = document.getElementById("roadmap-container");
-    if (!host) return;
-    const filtered = getFilteredModules();
-    const filteredIds = new Set(filtered.map((m) => m.id));
-    const hasActiveFilter =
-      state.statusFilter !== "all" ||
-      state.complexityFilter !== "all" ||
-      state.stageFilter !== "all" ||
-      state.searchQuery.trim() !== "";
-
-    if (!filtered.length) {
-      host.innerHTML = `
-        <div class="empty-state">
-          <p><strong>لا توجد مربعات مطابقة لمرشّحاتك الحالية.</strong></p>
-          <button type="button" class="btn btn-outline" style="margin-top:12px" id="clear-filters-btn">إعادة ضبط المرشحات</button>
-        </div>`;
-      host.querySelector("#clear-filters-btn").onclick = () => {
-        state.statusFilter = "all";
-        state.complexityFilter = "all";
-        state.stageFilter = "all";
-        state.searchQuery = "";
-        const si = document.getElementById("search-input");
-        if (si) si.value = "";
-        renderFilters();
-        renderRoadmap();
-      };
+    if (!list.length) {
+      grid.innerHTML = `<div class="empty-state" style="grid-column:1/-1">لا توجد وحدة مطابقة للبحث.</div>`;
       return;
     }
 
-    const realStages = STAGES.filter((s) => s.id !== "all");
-    host.innerHTML = realStages
-      .map((st, sIdx) => {
-        if (state.stageFilter !== "all" && state.stageFilter !== st.id) return "";
-        const allInStage = MODULES.filter((m) => m.stage === st.id);
-        const visibleInStage = allInStage.filter((m) => filteredIds.has(m.id));
-        if (hasActiveFilter && !visibleInStage.length) return "";
-
-        const doneInStage = allInStage.filter((m) => state.completedIds.has(m.id)).length;
-        const pct = Math.round((doneInStage / Math.max(1, allInStage.length)) * 100);
-        const isCollapsed = !hasActiveFilter && state.collapsedStages.has(st.id);
-        const se = STAGE_EXAMS && STAGE_EXAMS[st.id];
-        const seSaved = state.stageExams[st.id];
-
-        const nodesHtml = visibleInStage
-          .map((m) => {
-            const status = getModuleStatus(m.id);
-            const sMeta = getStatusMeta(status);
-            const isAdv = m.complexityLevel === "rules_heavy";
-            const hasVa = Array.isArray(m.visualAidIds) && m.visualAidIds.length > 0;
-            return `
-              <div class="timeline-node">
-                <span class="timeline-dot status-${status}" aria-hidden="true"></span>
-                <button type="button" class="mod-card ${isAdv ? "is-advanced" : ""} status-${status}" style="width:100%" data-open-mod="${m.id}">
-                  <div class="mod-card-top">
-                    <span class="mod-num">${String(m.id).padStart(2, "0")}</span>
-                    <div class="mod-badges">
-                      ${isAdv ? '<span class="pill is-amber">قواعد متقدمة</span>' : ""}
-                      <span class="pill ${sMeta.cls}">${sMeta.label}</span>
-                    </div>
-                  </div>
-                  <h3 class="mod-title">${TEX.escapeHtml(m.title)}</h3>
-                  <p class="mod-idea">${TEX.renderInlineText(m.coreIdea)}</p>
-                  <div class="mod-meta-row">
-                    <span>${hasVa ? "رسم تفاعلي · " : ""}${(m.guidedExercises || []).length} تمارين</span>
-                    <span>سُلّم 10 نقاط</span>
-                  </div>
-                </button>
-              </div>`;
-          })
-          .join("");
-
-        const stageExamHtml = se
-          ? `<div class="stage-exam-card">
-              <div class="stage-exam-info">
-                <span class="stage-exam-title">★ ${TEX.escapeHtml(se.title)}</span>
-                <span class="stage-exam-sub">${TEX.escapeHtml(se.subtitle)}${seSaved ? ` · آخر نتيجة: ${seSaved.score}/${seSaved.total}` : ""}</span>
-              </div>
-              <button type="button" class="btn btn-amber" data-open-stage-exam="${st.id}">بدء الامتحان الشامل</button>
-            </div>`
-          : "";
-
+    grid.innerHTML = list
+      .map((m) => {
+        const prog = computeUnitProgress(m.id);
         return `
-          <section class="stage-section ${isCollapsed ? "is-collapsed" : ""}" data-stage-box="${st.id}">
-            <button type="button" class="stage-header-btn" data-toggle-stage="${st.id}" aria-expanded="${!isCollapsed}">
-              <div class="stage-header-top">
-                <div class="stage-title-wrap">
-                  <span class="stage-num-badge">${sIdx + 1}</span>
-                  <h2 class="stage-heading">${TEX.escapeHtml(st.label)}</h2>
-                </div>
-                <div class="stage-header-meta">
-                  <span class="stage-count">${doneInStage} / ${allInStage.length}</span>
-                  <span class="stage-chevron" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                  </span>
-                </div>
-              </div>
-              <div class="stage-progress-track"><div class="stage-progress-fill" style="width:${pct}%"></div></div>
-            </button>
-            <div class="stage-body" ${isCollapsed ? "hidden" : ""}>
-              <div class="timeline-spine">${nodesHtml}</div>
-              ${!hasActiveFilter ? stageExamHtml : ""}
+          <button type="button" class="unit-card-minimal ${prog.statusClass}" data-open-mod="${m.id}">
+            <h2 class="unit-card-title">${TEX.escapeHtml(m.title)}</h2>
+            <div class="unit-card-meta">
+              <span class="unit-card-level">${TEX.escapeHtml(prog.levelLabel)}</span>
+              <span class="unit-card-pct">${prog.pct}%</span>
             </div>
-          </section>`;
+            <div class="unit-card-track" aria-hidden="true">
+              <div class="unit-card-fill" style="width:${prog.pct}%"></div>
+            </div>
+          </button>`;
       })
       .join("");
 
-    host.querySelectorAll("[data-toggle-stage]").forEach((btn) => {
-      btn.onclick = () => {
-        const sid = btn.getAttribute("data-toggle-stage");
-        if (state.collapsedStages.has(sid)) state.collapsedStages.delete(sid);
-        else state.collapsedStages.add(sid);
-        persistAll();
-        renderRoadmap();
-      };
-    });
-
-    host.querySelectorAll("[data-open-mod]").forEach((btn) => {
+    grid.querySelectorAll("[data-open-mod]").forEach((btn) => {
       btn.onclick = () => openModule(Number(btn.getAttribute("data-open-mod")));
     });
-
-    host.querySelectorAll("[data-open-stage-exam]").forEach((btn) => {
-      btn.onclick = () => launchStageExam(btn.getAttribute("data-open-stage-exam"));
-    });
   }
 
-  function launchStageExam(stageId) {
-    destroySmartInputs();
-    PHASE2.openStageExam(stageId, {
-      onExamModeChange: (active) => { state.stageExamActive = active; },
-      onRequestCheatsheet: requestOpenCheatsheet,
-      onCloseOverlay: closeModule,
-      onOpenModule: (mid) => openModule(mid, "explain"),
-      onStageExamComplete: (sid, res) => {
-        state.stageExams[sid] = res;
-        (res.missedModuleIds || []).forEach((mid) => {
-          state.needsReviewIds.add(mid);
-        });
-        persistAll();
-        renderProgressStrip();
-        renderFilters();
-        renderRoadmap();
-      }
-    });
-  }
-
-  function destroySmartInputs() {
+  function destroyActiveMedia() {
+    if (AUDIO && typeof AUDIO.stopAll === "function") AUDIO.stopAll();
     if (activeScratchpad && typeof activeScratchpad.destroy === "function") activeScratchpad.destroy();
     activeScratchpad = null;
     activeKeypad = null;
   }
 
-  function openModule(id, initialTab) {
+  function markStepReached(modId, stepName) {
+    const idx = STEP_ORDER.indexOf(stepName) + 1; // 1..4
+    const cur = Number(state.stepProgress[modId] || 0);
+    if (idx > cur) {
+      state.stepProgress[modId] = idx;
+    }
+    state.inProgressIds.add(modId);
+    persistAll();
+  }
+
+  function openModule(id) {
     const mod = MODULES.find((m) => m.id === id);
     if (!mod) return;
-    destroySmartInputs();
-    state.stageExamActive = false;
+    destroyActiveMedia();
     state.activeModuleId = id;
-    state.activeTab = initialTab || "explain";
-    state.examActive = state.activeTab === "exam";
+    state.activeStep = "explain";
     state.examSubmitted = false;
     state.quizSelected = null;
 
-    if (!state.completedIds.has(id) && !state.needsReviewIds.has(id)) {
-      state.inProgressIds.add(id);
-      persistAll();
-    }
+    markStepReached(id, "explain");
 
     const overlay = document.getElementById("lesson-overlay");
     if (overlay) {
@@ -471,34 +276,85 @@
       overlay.scrollTop = 0;
     }
     document.body.style.overflow = "hidden";
-    renderLessonView();
+    renderUnitView();
     renderProgressStrip();
-    renderFilters();
-    renderRoadmap();
+    renderModulesGrid();
   }
 
   function closeModule() {
-    destroySmartInputs();
+    destroyActiveMedia();
     state.activeModuleId = null;
-    state.examActive = false;
-    state.stageExamActive = false;
     const overlay = document.getElementById("lesson-overlay");
     if (overlay) overlay.hidden = true;
     document.body.style.overflow = "";
     renderProgressStrip();
-    renderFilters();
-    renderRoadmap();
+    renderModulesGrid();
   }
 
-  function renderExplainTab(mod) {
+  function goToNextStep() {
+    const mod = MODULES.find((m) => m.id === state.activeModuleId);
+    if (!mod) return;
+    destroyActiveMedia();
+
+    const curIdx = STEP_ORDER.indexOf(state.activeStep);
+    if (curIdx < STEP_ORDER.length - 1) {
+      const nextStep = STEP_ORDER[curIdx + 1];
+      state.activeStep = nextStep;
+      state.examSubmitted = false;
+      markStepReached(mod.id, nextStep);
+      const overlay = document.getElementById("lesson-overlay");
+      if (overlay) overlay.scrollTop = 0;
+      renderUnitView();
+      return;
+    }
+
+    // Finished Step 4 (Exam) -> return to home grid with updated level/%
+    closeModule();
+    showToast("تم حفظ تقدّم الوحدة بنجاح");
+  }
+
+  function goToPrevStep() {
+    const curIdx = STEP_ORDER.indexOf(state.activeStep);
+    if (curIdx <= 0) {
+      closeModule();
+      return;
+    }
+    destroyActiveMedia();
+    state.activeStep = STEP_ORDER[curIdx - 1];
+    state.examSubmitted = false;
+    const overlay = document.getElementById("lesson-overlay");
+    if (overlay) overlay.scrollTop = 0;
+    renderUnitView();
+  }
+
+  function toggleReviewCurrentUnit() {
+    const modId = state.activeModuleId;
+    if (modId == null) return;
+    if (state.needsReviewIds.has(modId)) {
+      state.needsReviewIds.delete(modId);
+      showToast("أُزيلت الوحدة من قائمة إعادة المراجعة");
+    } else {
+      state.needsReviewIds.add(modId);
+      state.completedIds.delete(modId);
+      showToast("حُفظت الوحدة في قائمة «إعادة المراجعة»");
+    }
+    persistAll();
+    renderUnitView();
+    renderProgressStrip();
+    renderModulesGrid();
+  }
+
+  // STEP 1 — أولاً: التأسيس (Rules + HTML5/Arabic Speech Audio Player under EVERY rule!)
+  function renderFoundationStep(mod) {
     const prereq = mod.prerequisiteId ? MODULES.find((m) => m.id === mod.prerequisiteId) : null;
     const rulesHtml = (mod.rules || [])
       .map(
-        (r) => `
+        (r, ri) => `
       <div class="rule-row">
         <div class="rule-label">${TEX.escapeHtml(r.label)}</div>
         ${TEX.renderBlock(r.formula)}
         ${r.note ? `<p class="rule-note">${TEX.renderInlineText(r.note)}</p>` : ""}
+        <div class="audio-mount" data-audio-idx="${ri}"></div>
       </div>`
       )
       .join("");
@@ -520,7 +376,7 @@
     const visualsHtml =
       Array.isArray(mod.visualAidIds) && mod.visualAidIds.length
         ? `<section class="section-block">
-            <h3 class="section-title">الرسوم والأدوات التفاعلية</h3>
+            <h3 class="section-title">الرسوم التفاعلية</h3>
             ${mod.visualAidIds.map((vid) => `<div class="va-mount" data-va-mount="${vid}"></div>`).join("")}
           </section>`
         : "";
@@ -543,21 +399,21 @@
           ${
             prereq
               ? `<button type="button" class="btn btn-outline" style="align-self:flex-start" data-jump-mod="${prereq.id}">
-                  المتطلب السابق: ${String(prereq.id).padStart(2, "0")} — ${TEX.escapeHtml(prereq.title)}
+                  المتطلب السابق: ${TEX.escapeHtml(prereq.title)}
                 </button>`
               : ""
           }
         </section>
 
         <section class="section-block">
-          <h3 class="section-title ${mod.complexityLevel === "rules_heavy" ? "is-amber" : ""}">القوانين والعلاقات الأساسية</h3>
+          <h3 class="section-title">القوانين والشرح الصوتي</h3>
           <div>${rulesHtml}</div>
         </section>
 
         ${visualsHtml}
 
         <section class="section-block">
-          <h3 class="section-title">مثال محلول خطوة بخطوة</h3>
+          <h3 class="section-title">مثال بسيط محلول</h3>
           <p>${TEX.renderInlineText(mod.examplePrompt)}</p>
           ${mod.exampleFormula ? TEX.renderBlock(mod.exampleFormula) : ""}
           <div>${stepsHtml}</div>
@@ -567,7 +423,7 @@
           mod.futureUse
             ? `<section class="section-block">
                 <div class="callout is-success">
-                  <span class="callout-label">أين ستستعمل هذا المربع لاحقاً؟</span>
+                  <span class="callout-label">أين ستستعمل هذه الوحدة لاحقاً؟</span>
                   <p>${TEX.renderInlineText(mod.futureUse)}</p>
                 </div>
               </section>`
@@ -577,8 +433,30 @@
     `;
   }
 
-  function renderPitfallsTab(mod) {
+  // STEP 2 — ثانياً: الفخوخ والتنبيهات (Errata + Common Mistake + At Least 2 Worked Trap Examples!)
+  function renderPitfallsStep(mod) {
     const cm = mod.commonMistake;
+    const trapExamples = Array.isArray(mod.trapExamples) ? mod.trapExamples : [];
+
+    const examplesHtml = trapExamples
+      .map(
+        (ex, i) => `
+      <article class="trap-example-card">
+        <h4 class="trap-ex-title">${TEX.escapeHtml(ex.title || `مثال ${i + 1}`)}</h4>
+        <p>${TEX.renderInlineText(ex.statement)}</p>
+        <div class="callout is-error">
+          <span class="callout-label">✗ أين يقع الخطأ؟</span>
+          <p>${TEX.renderInlineText(ex.wrongWork)}</p>
+        </div>
+        <div class="callout is-success">
+          <span class="callout-label">✓ الحل الصحيح</span>
+          <p>${TEX.renderInlineText(ex.solutionSteps)}</p>
+          ${ex.answer ? TEX.renderBlock(ex.answer) : ""}
+        </div>
+      </article>`
+      )
+      .join("");
+
     return `
       <div class="tab-panel" data-panel="pitfalls">
         ${
@@ -590,33 +468,28 @@
                   <p>${TEX.renderInlineText(mod.bookCorrection)}</p>
                 </div>
               </section>`
-            : `<section class="section-block">
-                <h3 class="section-title is-amber">تنبيه تصحيح أخطاء الكتاب</h3>
-                <div class="callout">
-                  <p class="rule-note">لا يوجد خطأ مطبعي مسجّل في نص المقرر لهذا المربع، لكن انتبه للفخاخ الشائعة أدناه.</p>
-                </div>
-              </section>`
+            : ""
         }
 
         ${
           cm
             ? `<section class="section-block">
-                <h3 class="section-title is-error">خطأ شائع يجب تجنبه مقابل الصحيح</h3>
+                <h3 class="section-title is-error">الخطأ الشائع وطريقة تجنّبه</h3>
                 <p>${TEX.renderInlineText(cm.summary)}</p>
                 <div class="compare-stack">
                   <div class="callout is-error">
-                    <span class="callout-label">✗ خطأ شائع يجب تجنبه</span>
+                    <span class="callout-label">✗ صيغة خاطئة يجب تجنبها</span>
                     ${TEX.renderBlock(cm.wrongFormula)}
                   </div>
                   <div class="callout is-success">
-                    <span class="callout-label">✓ الصحيح</span>
+                    <span class="callout-label">✓ الصيغة الصحيحة</span>
                     ${TEX.renderBlock(cm.rightFormula)}
                   </div>
                 </div>
                 ${
                   cm.advice
                     ? `<div class="callout">
-                        <span class="callout-label">نصيحة للامتحان</span>
+                        <span class="callout-label">نصيحة مهمة</span>
                         <p>${TEX.renderInlineText(cm.advice)}</p>
                       </div>`
                     : ""
@@ -625,19 +498,27 @@
             : ""
         }
 
+        <section class="section-block">
+          <h3 class="section-title is-amber">أمثلة محلولة على الفخ (${trapExamples.length})</h3>
+          <div class="trap-examples-stack">${examplesHtml}</div>
+        </section>
+
         <div>
-          <button type="button" class="report-link-btn" data-open-report>⚑ أبلغ عن خطأ مطبعي أو علمي في هذا المربع</button>
+          <button type="button" class="report-link-btn" data-open-report>⚑ أبلغ عن خطأ مطبعي أو علمي</button>
         </div>
       </div>
     `;
   }
 
-  function renderTrainTab(mod) {
+  // STEP 3 — ثالثاً: التدريب (At least 5 progressive exercises: سهل ← متوسط ← صعب)
+  function renderTrainStep(mod) {
     const exercises = mod.guidedExercises || [];
     const diffMeta = {
-      direct: { label: "مباشر", cls: "is-teal" },
+      easy: { label: "سهل", cls: "is-teal" },
+      direct: { label: "سهل", cls: "is-teal" },
       medium: { label: "متوسط", cls: "is-neutral" },
-      trap: { label: "فخ / شرط تعريف", cls: "is-amber" }
+      hard: { label: "صعب", cls: "is-amber" },
+      trap: { label: "صعب", cls: "is-amber" }
     };
 
     const html = exercises
@@ -691,7 +572,7 @@
                   ? `<button type="button" class="btn btn-primary" data-reveal-next="${key}">
                       ${stage === 0 ? "اكشف التلميح" : stage === 1 ? "اكشف الخطوة 1" : stage === 2 ? "اكشف الخطوة 2" : "اكشف الناتج النهائي"}
                     </button>`
-                  : `<span class="pill is-success" style="align-self:center">اكتملت الخطوات ✓</span>`
+                  : `<span class="pill is-success" style="align-self:center">أُنجز التمرين ✓</span>`
               }
               ${stage > 0 ? `<button type="button" class="btn btn-outline" data-reveal-reset="${key}">إعادة التمرين</button>` : ""}
             </div>
@@ -703,15 +584,16 @@
     return `
       <div class="tab-panel" data-panel="train">
         <div class="callout">
-          <span class="callout-label">وضع التدريب الموجّه</span>
-          <p>تدرّج من التلميح إلى الخطوة 1 ثم الخطوة 2 ثم الناتج النهائي، مع تنبيهات «وين ممكن تغلط؟» بجانب الخطوات الحساسة.</p>
+          <span class="callout-label">تدريب متدرّج (${exercises.length} تمارين)</span>
+          <p>تتدرّج التمارين من السهل إلى المتوسط ثم الصعب بنمط حل تدريجي: تلميح ← الخطوة 1 ← الخطوة 2 ← الناتج النهائي.</p>
         </div>
         ${html}
       </div>
     `;
   }
 
-  function renderExamTab(mod) {
+  // STEP 4 — رابعاً: الامتحان (Updates training level & % on the main unit card!)
+  function renderExamStep(mod) {
     const ch = mod.examChallenge;
     const prevAttempt = state.examAttempts[mod.id] || null;
     const isLocked = !state.examSubmitted;
@@ -723,9 +605,9 @@
       <div class="tab-panel" data-panel="exam">
         <div class="exam-banner">
           <div>
-            <strong>${isLocked ? "وضع الامتحان فعّال" : "انتهت المحاولة — راجع التصحيح"}</strong>
+            <strong>${isLocked ? "الامتحان الختامي للوحدة" : "نتيجة الامتحان جاهزة"}</strong>
             <div style="font-size:0.8rem;color:var(--text-muted)">
-              ${isLocked ? "تم إخفاء التلميحات وتنبيهات الفخاخ وأخطاء الكتاب لمحاكاة قاعة الامتحان." : "يمكنك الآن فحص سلّم التصحيح وحساب علامتك من 10."}
+              ${isLocked ? "تحديث مستوى التدريب ونسبة التقدّم على البطاقة الرئيسية يتم تلقائياً بعد التحقق من حلك." : "تم تحديث مستوى التدريب ونسبة التقدّم في الشاشة الرئيسية."}
             </div>
           </div>
           ${unitBadge}
@@ -734,7 +616,7 @@
         ${
           ch
             ? `<section class="section-block">
-                <h3 class="section-title">سؤال المحاكاة الامتحانية (10 نقاط)</h3>
+                <h3 class="section-title">سؤال الامتحان (10 نقاط)</h3>
                 <p>${TEX.renderInlineText(ch.prompt)}</p>
                 ${TEX.renderBlock(ch.formula)}
                 <div id="exam-scratchpad-mount"></div>
@@ -752,7 +634,7 @@
           prevAttempt && !state.examSubmitted
             ? `<div class="callout ${prevAttempt.ok ? "is-success" : "is-amber"}">
                 <span class="callout-label">آخر محاولة محفوظة</span>
-                <p>النتيجة: ${prevAttempt.score}/${prevAttempt.total} · ${prevAttempt.ok ? "إجابة صحيحة" : "تحتاج مراجعة"}</p>
+                <p>النتيجة: ${prevAttempt.score}/${prevAttempt.total}</p>
               </div>`
             : ""
         }
@@ -793,116 +675,111 @@
     `;
   }
 
-  function renderLessonView() {
+  function renderUnitView() {
     const mod = MODULES.find((m) => m.id === state.activeModuleId);
     if (!mod) return;
-    destroySmartInputs();
+    destroyActiveMedia();
 
     const overlay = document.getElementById("lesson-overlay");
-    const status = getModuleStatus(mod.id);
-    const sMeta = getStatusMeta(status);
-    const isAdv = mod.complexityLevel === "rules_heavy";
-    const isDone = state.completedIds.has(mod.id);
-    const prereq = mod.prerequisiteId ? MODULES.find((m) => m.id === mod.prerequisiteId) : null;
+    const stepIdx = STEP_ORDER.indexOf(state.activeStep);
+    const isLastStep = stepIdx === STEP_ORDER.length - 1;
+    const isReview = state.needsReviewIds.has(mod.id);
+    const stepPct = Math.round(((stepIdx + 1) / STEP_ORDER.length) * 100);
 
-    const tabs = [
-      { id: "explain", label: "الشرح والرسم" },
-      { id: "pitfalls", label: "الفخاخ والتنبيهات" },
-      { id: "train", label: "تدريب" },
-      { id: "exam", label: "امتحان" }
-    ];
-
-    let tabHtml = "";
-    if (state.activeTab === "explain") tabHtml = renderExplainTab(mod);
-    else if (state.activeTab === "pitfalls") tabHtml = renderPitfallsTab(mod);
-    else if (state.activeTab === "train") tabHtml = renderTrainTab(mod);
-    else tabHtml = renderExamTab(mod);
+    let bodyHtml = "";
+    if (state.activeStep === "explain") bodyHtml = renderFoundationStep(mod);
+    else if (state.activeStep === "pitfalls") bodyHtml = renderPitfallsStep(mod);
+    else if (state.activeStep === "train") bodyHtml = renderTrainStep(mod);
+    else bodyHtml = renderExamStep(mod);
 
     overlay.innerHTML = `
       <div class="lesson-topbar">
         <div class="lesson-topbar-inner">
-          <button type="button" class="back-btn" id="lesson-back-btn" aria-label="العودة للخارطة">
+          <button type="button" class="back-btn" id="lesson-back-btn" aria-label="الخطوة السابقة أو العودة للرئيسية">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
-            <span>الخارطة</span>
+            <span>${stepIdx === 0 ? "الوحدات" : "السابق"}</span>
           </button>
-          <span class="lesson-topbar-title">${String(mod.id).padStart(2, "0")} · ${TEX.escapeHtml(mod.title)}</span>
+          <span class="lesson-topbar-title">${STEP_TITLES[state.activeStep]}</span>
           <button type="button" class="hdr-cheatsheet-btn" id="lesson-cs-btn" title="ملخص قوانين الامتحان">
             <span aria-hidden="true">⚡</span>
             <span class="cs-btn-label">ملخص القوانين</span>
           </button>
         </div>
-        <nav class="lesson-tabs-bar" aria-label="أقسام المربع">
-          ${tabs.map((t) => `<button type="button" class="lesson-tab ${state.activeTab === t.id ? "is-active" : ""}" data-lesson-tab="${t.id}">${t.label}</button>`).join("")}
-        </nav>
+        <div class="linear-progress-track" aria-label="الخطوة ${stepIdx + 1} من ${STEP_ORDER.length}">
+          <div class="linear-progress-fill" style="width:${stepPct}%"></div>
+        </div>
       </div>
 
       <main class="lesson-surface">
         <header class="lesson-head">
-          <div class="lesson-kicker">
-            <span class="mod-num">مربع ${String(mod.id).padStart(2, "0")}</span>
-            <span class="pill is-neutral">${getStageLabel(mod.stage)}</span>
-            ${isAdv ? '<span class="pill is-amber">قواعد متقدمة</span>' : '<span class="pill is-teal">تأسيس مباشر</span>'}
-            <span class="pill ${sMeta.cls}">${sMeta.label}</span>
-            ${prereq ? `<button type="button" class="pill is-neutral" style="cursor:pointer;border:1px solid var(--border-strong)" data-jump-mod="${prereq.id}">يتطلب: ${String(prereq.id).padStart(2, "0")}</button>` : ""}
-          </div>
+          <span class="linear-step-indicator">الخطوة ${stepIdx + 1} من ${STEP_ORDER.length} · ${STEP_TITLES[state.activeStep]}</span>
           <h2 class="lesson-title">${TEX.escapeHtml(mod.title)}</h2>
         </header>
-        ${tabHtml}
+        ${bodyHtml}
         <div style="margin-top:28px;padding-top:16px;border-top:1px dashed var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
           <button type="button" class="report-link-btn" data-open-report>⚑ أبلغ عن خطأ مطبعي أو علمي</button>
-          <span style="font-size:0.75rem;color:var(--text-muted)">حُفظ تقدمك تلقائياً على جهازك</span>
+          <span style="font-size:0.75rem;color:var(--text-muted)">حُفظ تقدمك تلقائياً</span>
         </div>
       </main>
 
       <div class="lesson-bottom-bar">
         <div class="lesson-bottom-inner">
-          <button type="button" class="btn btn-outline" id="lesson-review-btn">
-            ${state.needsReviewIds.has(mod.id) ? "✓ محدد للمراجعة" : "وضع علامة مراجعة"}
+          <button type="button" class="btn btn-outline ${isReview ? "is-review-active" : ""}" id="lesson-review-btn">
+            ${isReview ? "✓ ضمن إعادة المراجعة" : "إعادة المراجعة"}
           </button>
-          <button type="button" class="btn ${isDone ? "btn-success" : "btn-primary"}" id="lesson-complete-btn">
-            ${isDone ? "✓ أتممت فهم هذا المربع" : "أتممت فهم هذا المربع"}
+          <button type="button" class="btn btn-primary" id="lesson-next-btn">
+            ${isLastStep ? "إنهاء الوحدة" : "التالي"}
           </button>
         </div>
       </div>
     `;
 
-    overlay.querySelector("#lesson-back-btn").onclick = closeModule;
+    overlay.querySelector("#lesson-back-btn").onclick = goToPrevStep;
     overlay.querySelector("#lesson-cs-btn").onclick = requestOpenCheatsheet;
-
-    overlay.querySelectorAll("[data-lesson-tab]").forEach((btn) => {
-      btn.onclick = () => {
-        state.activeTab = btn.getAttribute("data-lesson-tab");
-        state.examActive = state.activeTab === "exam";
-        state.examSubmitted = false;
-        overlay.scrollTop = 0;
-        renderLessonView();
-      };
-    });
+    overlay.querySelector("#lesson-review-btn").onclick = toggleReviewCurrentUnit;
+    overlay.querySelector("#lesson-next-btn").onclick = goToNextStep;
 
     overlay.querySelectorAll("[data-jump-mod]").forEach((btn) => {
-      btn.onclick = () => openModule(Number(btn.getAttribute("data-jump-mod")), "explain");
+      btn.onclick = () => openModule(Number(btn.getAttribute("data-jump-mod")));
     });
 
     overlay.querySelectorAll("[data-open-report]").forEach((btn) => {
       btn.onclick = () => PHASE2.openReportModal(
-        { moduleId: mod.id, title: mod.title, activeTab: state.activeTab },
+        { moduleId: mod.id, title: mod.title, activeStep: state.activeStep },
         { onToast: showToast }
       );
     });
 
-    // Mount ALL Interactive SVG Visual Aids with per-module config
-    overlay.querySelectorAll("[data-va-mount]").forEach((el) => {
-      const vid = el.getAttribute("data-va-mount");
-      const cfg = (mod.visualAidConfig && mod.visualAidConfig[vid]) || {};
-      VISUALS.mount(vid, el, cfg);
-    });
+    // Mount Audio Players under EVERY rule on Step 1 (Foundation)
+    if (state.activeStep === "explain") {
+      overlay.querySelectorAll("[data-audio-idx]").forEach((el) => {
+        const idx = Number(el.getAttribute("data-audio-idx"));
+        const rule = (mod.rules || [])[idx];
+        if (rule && AUDIO) {
+          AUDIO.mount(el, {
+            audioUrl: rule.audioUrl || "",
+            text: rule.audioScript || `${rule.label}. ${rule.note || ""}`,
+            label: `تسجيل صوتي يشرح قاعدة ${rule.label}`
+          });
+        }
+      });
 
+      overlay.querySelectorAll("[data-va-mount]").forEach((el) => {
+        const vid = el.getAttribute("data-va-mount");
+        const cfg = (mod.visualAidConfig && mod.visualAidConfig[vid]) || {};
+        VISUALS.mount(vid, el, cfg);
+      });
+    }
+
+    // Guided Training reveal buttons (Step 3)
     overlay.querySelectorAll("[data-reveal-next]").forEach((btn) => {
       btn.onclick = () => {
         const key = btn.getAttribute("data-reveal-next");
         state.guidedState[key] = Math.min(4, Number(state.guidedState[key] || 0) + 1);
         persistAll();
-        renderLessonView();
+        renderUnitView();
+        renderProgressStrip();
+        renderModulesGrid();
       };
     });
     overlay.querySelectorAll("[data-reveal-reset]").forEach((btn) => {
@@ -910,10 +787,13 @@
         const key = btn.getAttribute("data-reveal-reset");
         delete state.guidedState[key];
         persistAll();
-        renderLessonView();
+        renderUnitView();
+        renderProgressStrip();
+        renderModulesGrid();
       };
     });
 
+    // Quick quiz (Step 4)
     overlay.querySelectorAll("[data-quiz-opt]").forEach((btn) => {
       btn.onclick = () => {
         state.quizSelected = Number(btn.getAttribute("data-quiz-opt"));
@@ -921,38 +801,14 @@
           state.needsReviewIds.add(mod.id);
           persistAll();
         }
-        renderLessonView();
+        renderUnitView();
+        renderProgressStrip();
+        renderModulesGrid();
       };
     });
 
-    overlay.querySelector("#lesson-complete-btn").onclick = () => {
-      if (state.completedIds.has(mod.id)) {
-        state.completedIds.delete(mod.id);
-        showToast("تم إلغاء علامة الإتمام للمربع");
-      } else {
-        state.completedIds.add(mod.id);
-        state.needsReviewIds.delete(mod.id);
-        showToast("أحسنت! تم حفظ تقدمك");
-      }
-      persistAll();
-      renderLessonView();
-    };
-
-    overlay.querySelector("#lesson-review-btn").onclick = () => {
-      if (state.needsReviewIds.has(mod.id)) {
-        state.needsReviewIds.delete(mod.id);
-        showToast("أُزيل المربع من قائمة المراجعة");
-      } else {
-        state.needsReviewIds.add(mod.id);
-        state.completedIds.delete(mod.id);
-        showToast("أُضيف المربع إلى قائمة «يحتاج مراجعة»");
-      }
-      persistAll();
-      renderLessonView();
-    };
-
-    // Mount Smart Input Combo inside Exam Tab
-    if (state.activeTab === "exam" && mod.examChallenge) {
+    // Smart Input Combo (Step 4)
+    if (state.activeStep === "exam" && mod.examChallenge) {
       const spEl = overlay.querySelector("#exam-scratchpad-mount");
       const kpEl = overlay.querySelector("#exam-keypad-mount");
       if (spEl) activeScratchpad = SMART.createScratchpad(spEl);
@@ -984,8 +840,7 @@
                 <p>${TEX.escapeHtml(res.message)}</p>
               </div>
               <div class="section-block" style="margin-top:18px">
-                <h4 class="section-title is-amber">سُلّم تصحيح جامعي (${totalPts} نقاط)</h4>
-                <p class="rule-note">ضع علامة صح أمام كل خطوة نفّذتها بدقة في مسودتك لحساب علامتك النهائية:</p>
+                <h4 class="section-title is-amber">سُلّم التصحيح (${totalPts} نقاط)</h4>
                 <div class="rubric-list">
                   ${rubric
                     .map(
@@ -1008,16 +863,24 @@
               const passed = res.ok && allChecked;
 
               state.examAttempts[mod.id] = { ok: passed, score: earned, total: totalPts, answer: userAns, angleMode, ts: Date.now() };
-              if (!passed) state.needsReviewIds.add(mod.id);
-              else state.needsReviewIds.delete(mod.id);
+              state.stepProgress[mod.id] = 4;
+              if (passed) {
+                state.completedIds.add(mod.id);
+                state.needsReviewIds.delete(mod.id);
+              } else {
+                state.completedIds.delete(mod.id);
+                state.needsReviewIds.add(mod.id);
+              }
               persistAll();
+              renderProgressStrip();
+              renderModulesGrid();
 
               const sumEl = resultMount.querySelector("#exam-score-summary");
               if (sumEl) {
                 sumEl.className = "callout " + (passed ? "is-success" : "is-amber");
                 sumEl.innerHTML = `
-                  <span class="callout-label">الدرجة المحسوبة: ${earned} / ${totalPts}</span>
-                  <p>${passed ? "أداء ممتاز! لا حاجة لوضع علامة مراجعة على هذا المربع." : "تم تعليم هذا المربع تلقائياً بـ «يحتاج مراجعة» حتى تعود إليه لاحقاً."}</p>
+                  <span class="callout-label">الدرجة: ${earned} / ${totalPts}</span>
+                  <p>${passed ? "أحسنت! تم تحديث المربع الرئيسي إلى مكتمل (100%)." : "تم حفظ الوحدة ضمن «إعادة المراجعة» وتحديث نسبة التقدّم."}</p>
                 `;
               }
             };
@@ -1041,9 +904,7 @@
   function requestOpenCheatsheet() {
     state.menuOpen = false;
     renderHeaderState();
-    const inActiveExam =
-      state.stageExamActive ||
-      (state.activeModuleId !== null && state.activeTab === "exam" && !state.examSubmitted);
+    const inActiveExam = state.activeModuleId !== null && state.activeStep === "exam" && !state.examSubmitted;
     if (inActiveExam) {
       const dlg = document.getElementById("confirm-dialog");
       if (dlg) dlg.hidden = false;
@@ -1078,10 +939,7 @@
         (st) => `<button type="button" class="filter-chip ${state.csStage === st.id ? "is-active" : ""}" data-cs-stage="${st.id}">${st.shortLabel}</button>`
       ).join("");
       stageWrap.querySelectorAll("[data-cs-stage]").forEach((b) => {
-        b.onclick = () => {
-          state.csStage = b.getAttribute("data-cs-stage");
-          renderCheatsheetBody();
-        };
+        b.onclick = () => { state.csStage = b.getAttribute("data-cs-stage"); renderCheatsheetBody(); };
       });
     }
 
@@ -1096,7 +954,7 @@
     });
 
     if (!entries.length) {
-      body.innerHTML = `<div class="empty-state">لا توجد قوانين مطابقة لعبارة البحث.</div>`;
+      body.innerHTML = `<div class="empty-state">لا توجد قوانين مطابقة.</div>`;
       return;
     }
 
@@ -1106,7 +964,6 @@
       <section class="cs-module ${e.complexityLevel === "rules_heavy" ? "is-advanced" : ""}">
         <div class="cs-mod-head">
           <strong style="font-size:0.96rem">${String(e.moduleId).padStart(2, "0")} · ${TEX.escapeHtml(e.title)}</strong>
-          ${e.complexityLevel === "rules_heavy" ? '<span class="pill is-amber">متقدم</span>' : ""}
         </div>
         ${e.laws
           .map(
@@ -1130,80 +987,45 @@
       .join("");
   }
 
-  function openPlacement() {
-    PHASE2.openPlacementQuiz({
-      onPlacementSaved: (res) => {
-        state.placementResult = res;
-        persistAll();
-        renderPlacementBanner();
-      },
-      onOpenModule: (mid) => openModule(mid, "explain")
-    });
-  }
-
-  function openBackup() {
-    state.menuOpen = false;
-    renderHeaderState();
-    PHASE2.openBackupModal({
-      onToast: showToast,
-      onStateReload: reloadFromStorage
-    });
-  }
-
   function bindGlobalEvents() {
     const brandMark = document.getElementById("brand-mark");
     if (brandMark) brandMark.innerHTML = ROUTE_ICON_SVG;
 
     document.getElementById("brand-btn")?.addEventListener("click", () => {
-      if (state.activeModuleId !== null || state.stageExamActive) closeModule();
+      if (state.activeModuleId !== null) closeModule();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
-    document.getElementById("hero-placement-btn")?.addEventListener("click", openPlacement);
     document.getElementById("hdr-cheatsheet-btn")?.addEventListener("click", requestOpenCheatsheet);
-
     document.getElementById("hdr-menu-btn")?.addEventListener("click", () => {
       state.menuOpen = !state.menuOpen;
       renderHeaderState();
     });
-
     document.getElementById("quick-menu-backdrop")?.addEventListener("click", () => {
       state.menuOpen = false;
       renderHeaderState();
     });
-
     document.getElementById("qm-font-dec")?.addEventListener("click", () => {
       state.fontSize = Math.max(FONT_MIN, state.fontSize - FONT_STEP);
-      persistAll();
-      applyThemeAndFont();
-      renderHeaderState();
+      persistAll(); applyThemeAndFont(); renderHeaderState();
     });
-
     document.getElementById("qm-font-inc")?.addEventListener("click", () => {
       state.fontSize = Math.min(FONT_MAX, state.fontSize + FONT_STEP);
-      persistAll();
-      applyThemeAndFont();
-      renderHeaderState();
+      persistAll(); applyThemeAndFont(); renderHeaderState();
     });
-
     document.getElementById("qm-theme-btn")?.addEventListener("click", () => {
       state.dark = !state.dark;
-      persistAll();
-      applyThemeAndFont();
-      renderHeaderState();
+      persistAll(); applyThemeAndFont(); renderHeaderState();
     });
-
     document.getElementById("qm-cheatsheet-btn")?.addEventListener("click", requestOpenCheatsheet);
-    document.getElementById("qm-backup-btn")?.addEventListener("click", openBackup);
-    document.getElementById("qm-placement-btn")?.addEventListener("click", () => {
-      state.menuOpen = false;
-      renderHeaderState();
-      openPlacement();
+    document.getElementById("qm-backup-btn")?.addEventListener("click", () => {
+      state.menuOpen = false; renderHeaderState();
+      PHASE2.openBackupModal({ onToast: showToast, onStateReload: reloadFromStorage });
     });
 
     document.getElementById("search-input")?.addEventListener("input", (e) => {
       state.searchQuery = e.target.value || "";
-      renderRoadmap();
+      renderModulesGrid();
     });
 
     document.getElementById("cs-close-btn")?.addEventListener("click", closeCheatsheet);
@@ -1218,9 +1040,7 @@
       state.csPrintErrata = !!e.target.checked;
       document.getElementById("cheatsheet-drawer")?.classList.toggle("hide-print-errata", !state.csPrintErrata);
     });
-    document.getElementById("cs-print-btn")?.addEventListener("click", () => {
-      window.print();
-    });
+    document.getElementById("cs-print-btn")?.addEventListener("click", () => window.print());
 
     document.getElementById("confirm-cancel-btn")?.addEventListener("click", () => {
       document.getElementById("confirm-dialog").hidden = true;
@@ -1231,13 +1051,7 @@
     });
 
     document.getElementById("dev-inspector-btn")?.addEventListener("click", () => {
-      const counts = {
-        modules: MODULES.length,
-        visualAids: Object.keys(VISUALS.registry).length,
-        reports: STORAGE.getPendingReports().length,
-        katex: !!(window.katex && window.katex.renderToString)
-      };
-      showToast(`DEV: ${counts.modules} مربع · ${counts.visualAids} SVG · بلاغات=${counts.reports} · KaTeX=${counts.katex}`);
+      showToast(`DEV: ${MODULES.length} وحدة · ${Object.keys(VISUALS.registry).length} SVG · KaTeX=${!!window.katex}`);
     });
 
     document.addEventListener("keydown", (e) => {
@@ -1246,7 +1060,7 @@
         if (gm && !gm.hidden) PHASE2.closeModal();
         else if (state.csOpen) closeCheatsheet();
         else if (state.menuOpen) { state.menuOpen = false; renderHeaderState(); }
-        else if (state.activeModuleId !== null || state.stageExamActive) closeModule();
+        else if (state.activeModuleId !== null) closeModule();
       }
     });
   }
@@ -1256,13 +1070,11 @@
     bindGlobalEvents();
     renderHeaderState();
     renderProgressStrip();
-    renderPlacementBanner();
-    renderFilters();
-    renderRoadmap();
+    renderModulesGrid();
 
     window.addEventListener("load", () => {
-      renderRoadmap();
-      if (state.activeModuleId !== null) renderLessonView();
+      renderModulesGrid();
+      if (state.activeModuleId !== null) renderUnitView();
       if (state.csOpen) renderCheatsheetBody();
     });
   }

@@ -1719,101 +1719,6 @@ const MODULE_EXAM_DATA = {
   }
 };
 
-// Optional 10-question Diagnostic Placement Quiz across all 5 stages
-const PLACEMENT_QUESTIONS = [
-  {
-    id: "pq1",
-    stage: "foundation",
-    targetModuleId: 1,
-    prompt: "ما ناتج العبارة التالية وفق أولوية العمليات؟",
-    formula: "6 + 2 × (5 − 3)",
-    options: ["16", "10", "14", "8"],
-    correctIndex: 1
-  },
-  {
-    id: "pq2",
-    stage: "foundation",
-    targetModuleId: 2,
-    prompt: "ما ناتج العبارة التالية مع مراعاة الأقواس والإشارة السالبة؟",
-    formula: "−4^{2} + (−2)^{2}",
-    options: ["20", "12", "−12", "−20"],
-    correctIndex: 2
-  },
-  {
-    id: "pq3",
-    stage: "foundation",
-    targetModuleId: 3,
-    prompt: "أيّ الأعداد التالية ينتمي إلى مجموعة الأعداد غير العادية \\(𝕊\\)؟",
-    formula: "\\sqrt{9} ,\\quad \\frac{5}{2} ,\\quad \\sqrt{2} ,\\quad 0.25",
-    options: ["\\sqrt{9}", "\\frac{5}{2}", "\\sqrt{2}", "0.25"],
-    correctIndex: 2
-  },
-  {
-    id: "pq4",
-    stage: "foundation",
-    targetModuleId: 3,
-    prompt: "ما القيمة الدقيقة لـ \\(\\sin(30^\\circ)\\) بالدرجات (الوحدة: °)؟",
-    formula: "\\sin(30^\\circ)",
-    unitLabel: "الدرجات °",
-    options: ["\\frac{1}{2}", "\\frac{\\sqrt{2}}{2}", "\\frac{\\sqrt{3}}{2}", "1"],
-    correctIndex: 0
-  },
-  {
-    id: "pq5",
-    stage: "algebra",
-    targetModuleId: 6,
-    prompt: "أيّ عبارة تكافئ \\(\\frac{1}{\\sqrt{2}}\\) بعد إنطاق المقام؟",
-    formula: "\\frac{1}{\\sqrt{2}}",
-    options: ["\\sqrt{2}", "\\frac{\\sqrt{2}}{2}", "\\frac{1}{2}", "\\frac{2}{\\sqrt{2}}"],
-    correctIndex: 1
-  },
-  {
-    id: "pq6",
-    stage: "algebra",
-    targetModuleId: 10,
-    prompt: "ما حل المتراجحة الخطية التالية؟",
-    formula: "−3x ≥ 9",
-    options: ["x ≥ −3", "x ≤ −3", "x ≥ 3", "x ≤ 3"],
-    correctIndex: 1
-  },
-  {
-    id: "pq7",
-    stage: "algebra",
-    targetModuleId: 11,
-    prompt: "ما قيمة العبارة اللوغاريتمية التالية (مع شرط أن ما داخل اللوغاريتم \\(> 0\\))؟",
-    formula: "\\ln(e^{2}) + \\log_{10}(10)",
-    options: ["2", "3", "e + 10", "1"],
-    correctIndex: 1
-  },
-  {
-    id: "pq8",
-    stage: "sequences",
-    targetModuleId: 12,
-    prompt: "في متتالية حسابية \\(u_{1} = 2\\) وأساسها \\(r = 3\\)، كم يساوي \\(u_{4}\\)؟",
-    formula: "u_{n} = u_{1} + (n − 1)r",
-    options: ["14", "11", "9", "12"],
-    correctIndex: 1
-  },
-  {
-    id: "pq9",
-    stage: "matrices",
-    targetModuleId: 14,
-    prompt: "ما قيمة محدد المصفوفة الثنائية التالية؟",
-    formula: "\\det \\begin{pmatrix} 2 & 1 \\\\ 3 & 4 \\end{pmatrix}",
-    options: ["5", "11", "−5", "8"],
-    correctIndex: 0
-  },
-  {
-    id: "pq10",
-    stage: "calculus",
-    targetModuleId: 18,
-    prompt: "إذا كان \\(f(x) = x^{2} + 3x\\)، فما قيمة المشتق \\(f'(1)\\)؟",
-    formula: "f'(x) = 2x + 3",
-    options: ["4", "5", "3", "6"],
-    correctIndex: 1
-  }
-];
-
 // Comprehensive Stage Exams (1 per stage, mixed questions tagged with source moduleId, 10-pt rubric per question)
 const STAGE_EXAMS = {
   foundation: {
@@ -2010,17 +1915,457 @@ const STAGE_EXAMS = {
   }
 };
 
+
+// 2 complete worked examples per trap across ALL 20 modules (no tables, no comparisons!)
+const MODULE_TRAP_EXAMPLES = {
+  1: [
+    {
+      title: "مثال 1: الجمع قبل الضرب",
+      statement: "احسب العبارة: \\(2 + 5 × 4\\)",
+      wrongWork: "الخطأ الشائع: حساب \\(2 + 5 = 7\\) ثم \\(7 × 4 = 28\\).",
+      solutionSteps: "ننفّذ الضرب أولاً \\(5 × 4 = 20\\)، ثم نجمع \\(2 + 20 = 22\\).",
+      answer: "2 + 5 × 4 = 22"
+    },
+    {
+      title: "مثال 2: القسمة والضرب من اليمين إلى اليسار",
+      statement: "احسب العبارة: \\(18 ÷ 3 × 2\\)",
+      wrongWork: "الخطأ الشائع: حساب \\(3 × 2 = 6\\) ثم \\(18 ÷ 6 = 3\\).",
+      solutionSteps: "عند تساوي الأولوية نبدأ من اليسار لليمين: \\(18 ÷ 3 = 6\\)، ثم \\(6 × 2 = 12\\).",
+      answer: "18 ÷ 3 × 2 = 12"
+    }
+  ],
+  2: [
+    {
+      title: "مثال 1: السالب خارج القوس مقابل داخله",
+      statement: "احسب الفرق بين \\(−5^{2}\\) و \\((−5)^{2}\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(−5^{2} = +25\\).",
+      solutionSteps: "بدون قوس يبقى السالب خارج التربيع \\(−(5^{2}) = −25\\)، ومع القوس \\((−5)×(−5) = +25\\).",
+      answer: "−5^{2} = −25 ,\\quad (−5)^{2} = 25"
+    },
+    {
+      title: "مثال 2: طرح عدد سالب",
+      statement: "احسب العبارة: \\(−7 − (−4)\\)",
+      wrongWork: "الخطأ الشائع: جمع السالبين والحصول على \\(−11\\).",
+      solutionSteps: "نحوّل طرح السالب إلى جمع موجب: \\(−7 + 4 = −3\\).",
+      answer: "−7 − (−4) = −3"
+    }
+  ],
+  3: [
+    {
+      title: "مثال 1: جذر مربع كامل",
+      statement: "صنّف العدد \\(\\sqrt{9}\\) إلى أصغر مجموعة عددية",
+      wrongWork: "الخطأ الشائع: وضعه ضمن الأعداد غير العادية \\(𝕊\\) فقط لوجود رمز الجذر.",
+      solutionSteps: "نبسّط الجذر أولاً: \\(\\sqrt{9} = 3\\)، وهو عدد طبيعي \\(∈ ℕ ⊂ ℚ\\).",
+      answer: "\\sqrt{9} = 3 ∈ ℕ"
+    },
+    {
+      title: "مثال 2: كسر عشري دوري",
+      statement: "صنّف العدد \\(0.333…\\) مع ذكر شرط العادية",
+      wrongWork: "الخطأ الشائع: اعتباره غير عادي لأنه لا ينتهي.",
+      solutionSteps: "لأنه دوري يمكن كتابته ككسر \\(\\frac{p}{q}\\) حيث \\(q ≠ 0\\): \\(0.333… = \\frac{1}{3} ∈ ℚ\\).",
+      answer: "0.333… = \\frac{1}{3} ∈ ℚ"
+    }
+  ],
+  4: [
+    {
+      title: "مثال 1: ناتج القيمة المطلقة سالب",
+      statement: "احسب \\(\\abs{−12}\\) و \\(\\abs{3 − 10}\\)",
+      wrongWork: "الخطأ الشائع: إخراج قيمة سالبة \\(−12\\) أو \\(−7\\).",
+      solutionSteps: "القيمة المطلقة تمثّل مسافة موجبة دائماً: \\(\\abs{−12} = 12\\) و \\(\\abs{−7} = 7\\).",
+      answer: "\\abs{−12} = 12 ,\\quad \\abs{3 − 10} = 7"
+    },
+    {
+      title: "مثال 2: حدود الجوار المفتوح والمغلق",
+      statement: "اكتب مجموعة حلول \\(\\abs{x − 2} < 3\\)",
+      wrongWork: "الخطأ الشائع: إغلاق الطرفين إلى \\([−1, 5]\\).",
+      solutionSteps: "بما أن الإشارة أصغر تماماً \\(<\\)، نكتب \\(−3 < x − 2 < 3 ⇒ −1 < x < 5\\) بأقواس مفتوحة.",
+      answer: "x ∈ ]−1, 5["
+    }
+  ],
+  5: [
+    {
+      title: "مثال 1: ضرب الأسس بدل جمعها",
+      statement: "بسّط \\(2^{3} · 2^{4}\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(2^{12}\\) بضرب الأسين.",
+      solutionSteps: "عند تساوي الأساس في الجداء نجمع الأسس: \\(2^{3+4} = 2^{7} = 128\\).",
+      answer: "2^{3} · 2^{4} = 2^{7} = 128"
+    },
+    {
+      title: "مثال 2: إدخال الأس على الجمع",
+      statement: "احسب \\((3 + 2)^{2}\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(3^{2} + 2^{2} = 13\\).",
+      solutionSteps: "نجمع داخل القوس أولاً أو نطبّق المتطابقة: \\(5^{2} = 25\\).",
+      answer: "(3 + 2)^{2} = 25"
+    }
+  ],
+  6: [
+    {
+      title: "مثال 1: توزيع الجذر على الجمع",
+      statement: "احسب \\(\\sqrt{9 + 16}\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(\\sqrt{9} + \\sqrt{16} = 3 + 4 = 7\\).",
+      solutionSteps: "نجمع داخل الجذر أولاً ثم نجذر: \\(\\sqrt{25} = 5\\).",
+      answer: "\\sqrt{9 + 16} = 5"
+    },
+    {
+      title: "مثال 2: نسيان القيمة المطلقة مع الجذر الزوجي",
+      statement: "بسّط \\(\\sqrt{(−5)^{2}}\\)",
+      wrongWork: "الخطأ الشائع: شطب الجذر مع التربيع وكتابة \\(−5\\).",
+      solutionSteps: "نطبّق قاعدة \\(\\sqrt{x^{2}} = \\abs{x}\\): \\(\\sqrt{25} = \\abs{−5} = 5\\).",
+      answer: "\\sqrt{(−5)^{2}} = 5"
+    }
+  ],
+  7: [
+    {
+      title: "مثال 1: نسيان الحد الأوسط",
+      statement: "انشر \\((x + 3)^{2}\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(x^{2} + 9\\).",
+      solutionSteps: "نطبّق المتطابقة كاملة مع الحد الأوسط \\(2ab\\): \\(x^{2} + 6x + 9\\).",
+      answer: "(x + 3)^{2} = x^{2} + 6x + 9"
+    },
+    {
+      title: "مثال 2: فرق مربعين مع إشارة سالبة",
+      statement: "حلّل \\(x^{2} − 16\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\((x − 4)^{2}\\).",
+      solutionSteps: "هذا فرق مربعين لا مربع فرق، فيتحلّل إلى جداء مجموع وفرق: \\((x − 4)(x + 4)\\).",
+      answer: "x^{2} − 16 = (x − 4)(x + 4)"
+    }
+  ],
+  8: [
+    {
+      title: "مثال 1: نسيان الحد 1 عند سحب عامل مشترك",
+      statement: "حلّل العبارة \\(3x^{2} + 3x\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(3x(x)\\) ونسيان الحد الثابت.",
+      solutionSteps: "عند إخراج \\(3x\\) بالكامل من الحد الثاني يبقى مكانه \\(1\\): \\(3x(x + 1)\\).",
+      answer: "3x^{2} + 3x = 3x(x + 1)"
+    },
+    {
+      title: "مثال 2: درجة مفقودة في قاعدة بيزو/هورنر",
+      statement: "احسب باقي قسمة \\(P(x) = x^{3} − 4x + 1\\) على \\((x − 2)\\)",
+      wrongWork: "الخطأ الشائع: التعويض بـ \\(x = −2\\) أو نسيان معامل \\(x^{2}\\) المساوي \\(0\\).",
+      solutionSteps: "جذر المقسوم عليه هو \\(x = 2\\)، فنعوّض: \\(P(2) = 8 − 8 + 1 = 1\\).",
+      answer: "P(2) = 1"
+    }
+  ],
+  9: [
+    {
+      title: "مثال 1: القسمة على المجهول وإضاعة الحل الصفري",
+      statement: "حل المعادلة \\(x^{2} = 5x\\)",
+      wrongWork: "الخطأ الشائع: القسمة على \\(x\\) والحصول على \\(x = 5\\) فقط.",
+      solutionSteps: "ننقل للطرف الأول ثم نحلّل: \\(x^{2} − 5x = 0 ⇒ x(x − 5) = 0\\) فالحلان \\(0\\) و \\(5\\).",
+      answer: "x = 0 \\quad \\text{أو} \\quad x = 5"
+    },
+    {
+      title: "مثال 2: إشارة المعامل b في المميز",
+      statement: "احسب مميز \\(x^{2} − 6x + 9 = 0\\)",
+      wrongWork: "الخطأ الشائع: حساب \\(−6^{2} − 36 = −72\\).",
+      solutionSteps: "نربع \\(b = −6\\) داخل قوس: \\(\\Delta = (−6)^{2} − 4(1)(9) = 36 − 36 = 0\\).",
+      answer: "\\Delta = 0"
+    }
+  ],
+  10: [
+    {
+      title: "مثال 1: نسيان قلب جهة المتراجحة",
+      statement: "حل المتراجحة \\(−3x < 12\\)",
+      wrongWork: "الخطأ الشائع: القسمة على \\(−3\\) وإبقاء الإشارة \\(x < −4\\).",
+      solutionSteps: "القسمة على عدد سالب تعكس جهة المتراجحة فوراً إلى \\(x > −4\\).",
+      answer: "x ∈ ]−4, +∞["
+    },
+    {
+      title: "مثال 2: شمول صفر المقام في الحل",
+      statement: "ادرس شرط مقام المتراجحة \\(\\frac{1}{x − 2} ≥ 0\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(x ≥ 2\\) مع إغلاق الطرف \\(2\\).",
+      solutionSteps: "القيمة \\(x = 2\\) تعدم المقام فهي ممنوعة دوماً، لذا الحل \\(x > 2\\).",
+      answer: "x ∈ ]2, +∞["
+    }
+  ],
+  11: [
+    {
+      title: "مثال 1: إهمال شرط التعريف الموجب",
+      statement: "حدّد شرط تعريف \\(\\ln(x − 3)\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(x − 3 ≥ 0\\) وشمول الصفر.",
+      solutionSteps: "ما داخل اللوغاريتم موجب تماماً دائماً: \\(x − 3 > 0 ⇒ x > 3\\).",
+      answer: "D = ]3, +∞["
+    },
+    {
+      title: "مثال 2: توزيع اللوغاريتم على الجمع",
+      statement: "تحقّق من قيمة \\(\\ln(e + e)\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(\\ln(e) + \\ln(e) = 2\\).",
+      solutionSteps: "الجمع داخل \\(\\ln\\) لا ينفصل: \\(\\ln(2e) = \\ln(2) + \\ln(e) = 1 + \\ln(2)\\).",
+      answer: "\\ln(2e) = 1 + \\ln(2)"
+    }
+  ],
+  12: [
+    {
+      title: "مثال 1: الخطأ في عدد الحدود",
+      statement: "كم عدد حدود المتتالية من \\(u_{3}\\) إلى \\(u_{10}\\)؟",
+      wrongWork: "الخطأ الشائع: طرح \\(10 − 3 = 7\\) فقط.",
+      solutionSteps: "عدد الحدود يساوي الأخير ناقص الأول زائد واحد: \\(10 − 3 + 1 = 8\\) حدود.",
+      answer: "n = 8"
+    },
+    {
+      title: "مثال 2: شرط المقام في مجموع الهندسية",
+      statement: "احسب مجموع 5 حدود متساوية كل منها \\(4\\) (الأساس \\(q = 1\\))",
+      wrongWork: "الخطأ الشائع: التعويض في القانون الكسري القسمة على \\(1 − 1 = 0\\).",
+      solutionSteps: "عندما \\(q = 1\\) نضرب عدد الحدود في الحد الأول: \\(S = 5 × 4 = 20\\).",
+      answer: "S = 20"
+    }
+  ],
+  13: [
+    {
+      title: "مثال 1: جمع مصفوفتين مختلفتي البعد",
+      statement: "هل يمكن جمع مصفوفة \\(2×3\\) مع مصفوفة \\(3×2\\)؟",
+      wrongWork: "الخطأ الشائع: الاعتقاد أن تساوي عدد العناصر يعني إمكانية الجمع.",
+      solutionSteps: "الجمع يشترط تطابق عدد الأسطر مع الأسطر والأعمدة مع الأعمدة، لذا الجمع غير ممكن.",
+      answer: "غير معرّف لاختلاف الأبعاد"
+    },
+    {
+      title: "مثال 2: افتراض تبديلية الضرب",
+      statement: "تحقّق من شرط جداء \\(A_{(2,3)} · B_{(3,4)}\\)",
+      wrongWork: "الخطأ الشائع: حساب \\(B · A\\) أيضاً.",
+      solutionSteps: "الجداء \\(A·B\\) ممكن ويعطي \\(2×4\\)، بينما \\(B·A\\) مستحيل لأن \\(4 ≠ 2\\).",
+      answer: "A·B : (2×4) ,\\quad B·A : \\text{غير ممكن}"
+    }
+  ],
+  14: [
+    {
+      title: "مثال 1: نسيان إشارة الطرح في المحدد الثنائي",
+      statement: "احسب \\(\\det \\begin{pmatrix} 2 & 3 \\\\ 4 & 5 \\end{pmatrix}\\)",
+      wrongWork: "الخطأ الشائع: جمع القطرين \\(10 + 12 = 22\\).",
+      solutionSteps: "نطرح القطر الثانوي من الرئيسي: \\(2×5 − 3×4 = 10 − 12 = −2\\).",
+      answer: "\\det = −2"
+    },
+    {
+      title: "مثال 2: طلب مقلوب مصفوفة محدّدها صفر",
+      statement: "هل تملك المصفوفة \\(\\begin{pmatrix} 2 & 4 \\\\ 1 & 2 \\end{pmatrix}\\) مقلوباً؟",
+      wrongWork: "الخطأ الشائع: القسمة على صفر عند حساب \\(\\frac{1}{\\det}\\).",
+      solutionSteps: "نحسب المحدد أولاً: \\(2×2 − 4×1 = 0\\)، إذن المصفوفة شاذة ولا تملك مقلوباً.",
+      answer: "\\det = 0 ⇒ \\text{لا يوجد } A^{−1}"
+    }
+  ],
+  15: [
+    {
+      title: "مثال 1: جذر في المقام",
+      statement: "أوجد مجموعة تعريف \\(f(x) = \\frac{1}{\\sqrt{x − 5}}\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(x − 5 ≥ 0\\) وشمول \\(5\\).",
+      solutionSteps: "لوجود الجذر في المقام يصبح الشرط صارماً \\(x − 5 > 0\\) أي \\(x > 5\\).",
+      answer: "D_{f} = ]5, +∞["
+    },
+    {
+      title: "مثال 2: تقاطع شرطين معاً",
+      statement: "أوجد مجموعة تعريف \\(g(x) = \\sqrt{x} + \\frac{1}{x − 2}\\)",
+      wrongWork: "الخطأ الشائع: أخذ أحد الشرطين وترك الآخر.",
+      solutionSteps: "نقاطع الشرطين \\(x ≥ 0\\) و \\(x ≠ 2\\)، فنحصل على \\([0, +∞[ \\setminus \\{2\\}\\).",
+      answer: "D_{g} = [0, 2[ ∪ ]2, +∞["
+    }
+  ],
+  16: [
+    {
+      title: "مثال 1: إيقاف الحل عند 0/0",
+      statement: "احسب \\(\\lim_{x \\to 1} \\frac{x^{2} − 1}{x − 1}\\)",
+      wrongWork: "الخطأ الشائع: القول إن النهاية غير موجودة لأن التعويض يعطي \\(\\frac{0}{0}\\).",
+      solutionSteps: "نحلل البسط \\((x−1)(x+1)\\) ونختصر العامل الصفري، ثم نعوض \\(1 + 1 = 2\\).",
+      answer: "\\lim = 2"
+    },
+    {
+      title: "مثال 2: إشارة الجذر عند −∞",
+      statement: "بسّط \\(\\sqrt{x^{2}}\\) عندما \\(x → −∞\\)",
+      wrongWork: "الخطأ الشائع: استبدالها بـ \\(+x\\).",
+      solutionSteps: "لأن \\(x\\) سالب في جوار \\(−∞\\)، فإن \\(\\sqrt{x^{2}} = \\abs{x} = −x\\).",
+      answer: "\\sqrt{x^{2}} = −x \\quad (x < 0)"
+    }
+  ],
+  17: [
+    {
+      title: "مثال 1: تساوي النهايتين دون مساواة قيمة التابع",
+      statement: "تابع نهايته اليمنى واليسرى عند \\(2\\) تساوي \\(5\\)، لكن \\(f(2) = 7\\). هل هو مستمر؟",
+      wrongWork: "الخطأ الشائع: الحكم بالاستمرار لأن النهاية موجودة.",
+      solutionSteps: "بما أن \\(\\lim_{x \\to 2} f(x) = 5 ≠ f(2) = 7\\)، فالتابع غير مستمر عند \\(2\\).",
+      answer: "غير مستمر عند x = 2"
+    },
+    {
+      title: "مثال 2: اختلاف النهاية اليمنى عن اليسرى",
+      statement: "ادرس استمرار \\(f(x) = \\frac{\\abs{x}}{x}\\) عند \\(x = 0\\)",
+      wrongWork: "الخطأ الشائع: اختصار \\(x\\) مباشرة وإهمال الإشارة.",
+      solutionSteps: "من اليمين النهاية \\(+1\\) ومن اليسار \\(−1\\)، وهما غير متساويتين كما أن \\(f(0)\\) غير معرّف.",
+      answer: "غير مستمر عند x = 0"
+    }
+  ],
+  18: [
+    {
+      title: "مثال 1: عكس بسط مشتق القسمة",
+      statement: "اشتق \\(f(x) = \\frac{x}{x + 1}\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(\\frac{x(1) − 1(x+1)}{(x+1)^{2}} = \\frac{−1}{(x+1)^{2}}\\).",
+      solutionSteps: "نطبّق الترتيب الصحيح \\(\\frac{u'v − uv'}{v^{2}} = \\frac{1(x+1) − x(1)}{(x+1)^{2}} = \\frac{1}{(x+1)^{2}}\\).",
+      answer: "f'(x) = \\frac{1}{(x+1)^{2}}"
+    },
+    {
+      title: "مثال 2: نسيان قاعدة السلسلة",
+      statement: "اشتق \\(g(x) = (2x + 1)^{3}\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(3(2x + 1)^{2}\\) فقط.",
+      solutionSteps: "نضرب بمشتق الداخل \\(2\\): \\(3(2x+1)^{2} · 2 = 6(2x+1)^{2}\\).",
+      answer: "g'(x) = 6(2x + 1)^{2}"
+    }
+  ],
+  19: [
+    {
+      title: "مثال 1: الخلط بين إشارة f و إشارة f'",
+      statement: "إذا كان \\(f(x) > 0\\) و \\(f'(x) < 0\\) على مجال ما، فهل التابع متزايد أم متناقص؟",
+      wrongWork: "الخطأ الشائع: الحكم بالتزايد لأن \\(f(x)\\) موجبة.",
+      solutionSteps: "التزايد والتناقص يحدّدهما المشتق فقط؛ وبما أن \\(f'(x) < 0\\) فالتابع متناقص.",
+      answer: "متناقص على المجال"
+    },
+    {
+      title: "مثال 2: انعدام المشتق دون تغيّر الإشارة",
+      statement: "ادرس النقطة \\(x = 0\\) للتابع \\(f(x) = x^{3}\\)",
+      wrongWork: "الخطأ الشائع: اعتبار \\(x = 0\\) قيمة حدّية لأن \\(f'(0) = 0\\).",
+      solutionSteps: "المشتق \\(f'(x) = 3x^{2} ≥ 0\\) لا يغيّر إشارته حول الصفر، فلا توجد قيمة صغرى أو عظمى محلية.",
+      answer: "ليست قيمة حدية محلية"
+    }
+  ],
+  20: [
+    {
+      title: "مثال 1: نسيان ثابت التكامل +C",
+      statement: "احسب التكامل غير المحدود \\(∫ 2x\\,dx\\)",
+      wrongWork: "الخطأ الشائع: الاكتفاء بكتابة \\(x^{2}\\).",
+      solutionSteps: "مشتق أي ثابت يساوي صفراً، لذا يجب إضافة الثابت الاختياري \\(+C\\).",
+      answer: "∫ 2x\\,dx = x^{2} + C"
+    },
+    {
+      title: "مثال 2: نسيان القيمة المطلقة مع تكامل 1/x",
+      statement: "احسب التكامل \\(∫ \\frac{1}{x}\\,dx\\) لجميع \\(x ≠ 0\\)",
+      wrongWork: "الخطأ الشائع: كتابة \\(\\ln(x) + C\\) فقط (لا يعمل لـ \\(x < 0\\)).",
+      solutionSteps: "الصيغة الصحيحة على \\(ℝ \\setminus \\{0\\}\\) تشمل القيمة المطلقة لضمان موجبية ما داخل اللوغاريتم.",
+      answer: "∫ \\frac{1}{x}\\,dx = \\ln\\abs{x} + C"
+    }
+  ]
+};
+
+// 2 extra exercises per module (so EVERY module has 5 progressive exercises: سهل -> متوسط -> صعب)
+const MODULE_EXTRA_EXERCISES = {
+  1: [
+    { difficulty: "medium", title: "أولويات مع أس وأقواس", prompt: "احسب قيمة العبارة:", formula: "20 − 2^{3} + (9 ÷ 3) × 2", hint: "ابدأ بالقوى والأقواس ثم الضرب.", step1: { title: "القوة والقوس", explanation: "نحسب \\(2^{3}=8\\) و \\(9÷3=3\\).", formula: "20 − 8 + 3 × 2" }, step2: { title: "الضرب قبل الجمع", explanation: "نحسب \\(3×2=6\\).", formula: "20 − 8 + 6" }, finalAnswer: { title: "الناتج النهائي", explanation: "ننفّذ من اليسار لليمين.", formula: "18" } },
+    { difficulty: "hard", title: "عبارة متداخلة كاملة", prompt: "احسب قيمة:", formula: "3 × [2 + 4 × (5 − 3)] − 10 ÷ 2", hint: "نفّذ القوس الداخلي ثم الخارجي.", step1: { title: "فك الأقواس بالترتيب", explanation: "\\(5−3=2\\) ثم \\(2+8=10\\).", formula: "3 × 10 − 10 ÷ 2" }, step2: { title: "الضرب والقسمة", explanation: "\\(30 − 5\\).", formula: "30 − 5" }, finalAnswer: { title: "الناتج النهائي", explanation: "الطرح الأخير يعطي النتيجة.", formula: "25" } }
+  ],
+  2: [
+    { difficulty: "medium", title: "جداء إشارات متعددة", prompt: "احسب:", formula: "(−3) × (−2)^{2} − (−1)^{3}", hint: "احسب الأسس قبل الضرب.", step1: { title: "حساب القوى", explanation: "\\((−2)^{2}=4\\) و \\((−1)^{3}=−1\\).", formula: "(−3) × 4 − (−1)" }, step2: { title: "الضرب ثم تحويل الطرح", explanation: "\\(−12 + 1\\).", formula: "−12 + 1" }, finalAnswer: { title: "الناتج النهائي", explanation: "الجمع بإشارة الأكبر.", formula: "−11" } },
+    { difficulty: "hard", title: "اختبار الإشارات المتقدمة", prompt: "احسب:", formula: "−2^{4} + (−2)^{4} − (−3)^{2}", hint: "فرّق جيداً بين \\(−2^{4}\\) و \\((−2)^{4}\\).", step1: { title: "فك القوى", explanation: "\\(−16 + 16 − 9\\).", formula: "−16 + 16 − 9" }, step2: { title: "الاختصار", explanation: "السالب والموجب يلغيان بعضهما.", formula: "0 − 9" }, finalAnswer: { title: "الناتج النهائي", explanation: "انتبه لبقاء السالب أمام \\(9\\).", formula: "−9" } }
+  ],
+  3: [
+    { difficulty: "medium", title: "تقريب وتصنيف عدد مركّب", prompt: "بسّط العدد وحدّد أصغر مجموعة:", formula: "(\\sqrt{2})^{2} − 5", hint: "التربيع يلغي الجذر التربيعي.", step1: { title: "تبسيط الجذر", explanation: "\\((\\sqrt{2})^{2} = 2\\).", formula: "2 − 5 = −3" }, step2: { title: "فحص المجموعة", explanation: "عدد صحيح سالب لا ينتمي لـ \\(ℕ\\).", formula: "−3 ∈ ℤ ⊂ ℚ ⊂ ℝ" }, finalAnswer: { title: "الخلاصة", explanation: "أصغر مجموعة هي الأعداد الصحيحة \\(ℤ\\).", formula: "−3 ∈ ℤ" } },
+    { difficulty: "hard", title: "تقاطع ثلاثة مجالات", prompt: "أوجد التقاطع:", formula: "[−3, 5[ ∩ ]0, 7] ∩ [2, 4]", hint: "خذ أكبر بداية وأصغر نهاية.", step1: { title: "تحديد البداية المشتركة", explanation: "أكبر حد سفلي هو \\(2\\) مغلق.", formula: "x ≥ 2" }, step2: { title: "تحديد النهاية المشتركة", explanation: "أصغر حد علوي هو \\(4\\) مغلق.", formula: "x ≤ 4" }, finalAnswer: { title: "الناتج النهائي", explanation: "المجال المشترك بين الثلاثة.", formula: "[2, 4]" } }
+  ],
+  4: [
+    { difficulty: "medium", title: "معادلة قيمة مطلقة", prompt: "حل المعادلة في \\(ℝ\\):", formula: "\\abs{x − 3} = 5", hint: "هناك حالتان: موجب وسالب.", step1: { title: "الحالة الموجبة", explanation: "\\(x − 3 = 5 ⇒ x = 8\\).", formula: "x_{1} = 8" }, step2: { title: "الحالة السالبة", explanation: "\\(x − 3 = −5 ⇒ x = −2\\).", formula: "x_{2} = −2" }, finalAnswer: { title: "مجموعة الحلول", explanation: "النقطتان تبعدان مسافة 5 عن 3.", formula: "S = \\{−2, 8\\}" } },
+    { difficulty: "hard", title: "متراجحة خارجية بالقيمة المطلقة", prompt: "حل المتراجحة:", formula: "\\abs{2x + 1} ≥ 5", hint: "قسم إلى فرعين: \\(≥ 5\\) أو \\(≤ −5\\).", step1: { title: "الفرع الأول", explanation: "\\(2x + 1 ≥ 5 ⇒ 2x ≥ 4 ⇒ x ≥ 2\\).", formula: "[2, +∞[" }, step2: { title: "الفرع الثاني", explanation: "\\(2x + 1 ≤ −5 ⇒ 2x ≤ −6 ⇒ x ≤ −3\\).", formula: "]−∞, −3]" }, finalAnswer: { title: "مجموعة الحلول", explanation: "اتحاد الفرعين.", formula: "]−∞, −3] ∪ [2, +∞[" } }
+  ],
+  5: [
+    { difficulty: "medium", title: "تبسيط أس سالب", prompt: "احسب قيمة:", formula: "2^{−2} + 4^{0}", hint: "أي عدد غير صفري أس صفر يساوي \\(1\\).", step1: { title: "تحويل الأس السالب", explanation: "\\(2^{−2} = \\frac{1}{4}\\) و \\(4^{0}=1\\).", formula: "\\frac{1}{4} + 1" }, step2: { title: "توحيد المقامات", explanation: "\\(\\frac{1+4}{4}\\).", formula: "\\frac{5}{4}" }, finalAnswer: { title: "الناتج النهائي", explanation: "أو \\(1.25\\).", formula: "\\frac{5}{4} = 1.25" } },
+    { difficulty: "hard", title: "دمج قوى متعددة الأساسات", prompt: "بسّط المقدار:", formula: "\\frac{(3^{2})^{3} · 3^{−2}}{3^{3}}", hint: "قوة القوة تُضرب ثم اجمع واطرح الأسس.", step1: { title: "تبسيط البسط", explanation: "\\(3^{6} · 3^{−2} = 3^{4}\\).", formula: "\\frac{3^{4}}{3^{3}}" }, step2: { title: "قسمة القوى", explanation: "\\(3^{4−3}\\).", formula: "3^{1}" }, finalAnswer: { title: "الناتج النهائي", explanation: "قيمة مبسّطة نهائية.", formula: "3" } }
+  ],
+  6: [
+    { difficulty: "medium", title: "جمع جذور متشابهة", prompt: "بسّط:", formula: "\\sqrt{18} + \\sqrt{8}", hint: "أخرج المربعات الكاملة من تحت الجذر.", step1: { title: "تبسيط كل جذر", explanation: "\\(\\sqrt{18}=3\\sqrt{2}\\) و \\(\\sqrt{8}=2\\sqrt{2}\\).", formula: "3\\sqrt{2} + 2\\sqrt{2}" }, step2: { title: "جمع المعاملات", explanation: "نجمع \\(3+2\\).", formula: "5\\sqrt{2}" }, finalAnswer: { title: "الناتج النهائي", explanation: "صيغة مبسطة تامة.", formula: "5\\sqrt{2}" } },
+    { difficulty: "hard", title: "إنطاق مقام بمرافق", prompt: "أنطق المقام:", formula: "\\frac{1}{\\sqrt{3} − 1}", hint: "اضرب البسط والمقام بالمرافق \\(\\sqrt{3}+1\\).", step1: { title: "الضرب بالمرافق", explanation: "المقام يصبح فرق مربعين: \\(3 − 1 = 2\\).", formula: "\\frac{\\sqrt{3} + 1}{3 − 1}" }, step2: { title: "تبسيط المقام", explanation: "المقام عدد صحيح موجب.", formula: "\\frac{\\sqrt{3} + 1}{2}" }, finalAnswer: { title: "الناتج النهائي", explanation: "بدون جذر في المقام.", formula: "\\frac{\\sqrt{3} + 1}{2}" } }
+  ],
+  7: [
+    { difficulty: "medium", title: "حساب ذهني بالمتطابقة", prompt: "احسب بسرعة:", formula: "98^{2}", hint: "اكتب \\(98 = 100 − 2\\).", step1: { title: "تطبيق مربع فرق", explanation: "\\(100^{2} − 2(100)(2) + 2^{2}\\).", formula: "10000 − 400 + 4" }, step2: { title: "الجمع والطرح", explanation: "\\(9600 + 4\\).", formula: "9604" }, finalAnswer: { title: "الناتج النهائي", explanation: "بسهولة دون ضرب طويل.", formula: "9604" } },
+    { difficulty: "hard", title: "تحليل مجموع مكعبين", prompt: "حلّل المقدار:", formula: "x^{3} + 8", hint: "استخدم متطابقة \\(a^{3}+b^{3}\\).", step1: { title: "تحديد الجذور التكعيبية", explanation: "\\(a = x\\) و \\(b = 2\\).", formula: "(x + 2)(x^{2} − 2x + 4)" }, step2: { title: "التحقق من القوس الثاني", explanation: "لا ننسى الإشارة السالبة للحد الأوسط.", formula: "−ab = −2x" }, finalAnswer: { title: "الصيغة المحلّلة", explanation: "تحليل تام في \\(ℝ\\).", formula: "(x + 2)(x^{2} − 2x + 4)" } }
+  ],
+  8: [
+    { difficulty: "medium", title: "اختبار جذر ببيزو", prompt: "هل \\(x = −1\\) جذر لـ \\(P(x) = x^{3} + 2x^{2} − x − 2\\)؟", formula: "P(−1)", hint: "عوّض \\(x = −1\\) بحذر مع الأقواس.", step1: { title: "التعويض الصحيح", explanation: "\\(−1 + 2 + 1 − 2\\).", formula: "P(−1) = 0" }, step2: { title: "الاستنتاج", explanation: "بما أن الباقي صفر فهو عامل.", formula: "(x + 1) \\text{ عامل}" }, finalAnswer: { title: "الحكم", explanation: "نعم، \\(x=−1\\) جذر لكثير الحدود.", formula: "P(−1) = 0" } },
+    { difficulty: "hard", title: "تحليل كامل لثلاثي الدرجة", prompt: "حلّل \\(x^{3} − x^{2} − 4x + 4\\)", formula: "x^{2}(x−1) − 4(x−1)", hint: "استخدم التجميع ثم فرق مربعين.", step1: { title: "إخراج العامل المشترك", explanation: "نخرج \\((x−1)\\).", formula: "(x − 1)(x^{2} − 4)" }, step2: { title: "تحليل فرق مربعين", explanation: "\\(x^{2}−4 = (x−2)(x+2)\\).", formula: "(x−1)(x−2)(x+2)" }, finalAnswer: { title: "التحليل التام", explanation: "ثلاثة عوامل خطية.", formula: "(x−1)(x−2)(x+2)" } }
+  ],
+  9: [
+    { difficulty: "medium", title: "معادلة تربيعية بمميز صفري", prompt: "حل المعادلة:", formula: "x^{2} − 6x + 9 = 0", hint: "ابحث عن مربع كامل.", step1: { title: "حساب المميز", explanation: "\\(\\Delta = 36 − 36 = 0\\).", formula: "(x − 3)^{2} = 0" }, step2: { title: "إيجاد الجذر المضاعف", explanation: "\\(x − 3 = 0\\).", formula: "x = 3" }, finalAnswer: { title: "الحل الوحيد", explanation: "جذر مضاعف.", formula: "S = \\{3\\}" } },
+    { difficulty: "hard", title: "معادلة كسرية بشرط مقام", prompt: "حل في \\(ℝ\\):", formula: "\\frac{x^{2} − 9}{x − 3} = 0", hint: "لا تنسَ استبعاد صفر المقام أولاً!", step1: { title: "شرط التعريف", explanation: "\\(x ≠ 3\\).", formula: "x^{2} − 9 = 0 ⇒ x = ±3" }, step2: { title: "رفض الحل الممنوع", explanation: "نرفض \\(x = 3\\) لأنه يعدم المقام.", formula: "x = −3" }, finalAnswer: { title: "مجموعة الحلول", explanation: "حل وحيد مقبول فقط.", formula: "S = \\{−3\\}" } }
+  ],
+  10: [
+    { difficulty: "medium", title: "متراجحة مزدوجة", prompt: "حل المتراجحة:", formula: "−1 ≤ 2x − 3 < 5", hint: "أضف \\(3\\) لجميع الأطراف ثم اقسم على \\(2\\).", step1: { title: "إضافة 3", explanation: "\\(2 ≤ 2x < 8\\).", formula: "2 ≤ 2x < 8" }, step2: { title: "القسمة على 2 (موجب)", explanation: "الإشارات لا تنقلب.", formula: "1 ≤ x < 4" }, finalAnswer: { title: "مجموعة الحلول", explanation: "نصف مغلق من اليسار.", formula: "x ∈ [1, 4[" } },
+    { difficulty: "hard", title: "متراجحة كسرية", prompt: "حل المتراجحة:", formula: "\\frac{x − 1}{x + 2} ≤ 0", hint: "ادرس إشارة البسط والمقام مع استبعاد \\(x = −2\\).", step1: { title: "الأصفار والقيم الممنوعة", explanation: "البسط ينعدم عند \\(1\\)، المقام عند \\(−2\\) ممنوع.", formula: "x ≠ −2" }, step2: { title: "تحديد مجال السالب", explanation: "بين الجذرين يكون الكسر سالباً.", formula: "−2 < x ≤ 1" }, finalAnswer: { title: "مجموعة الحلول", explanation: "مفتوح عند \\(−2\\) ومغلق عند \\(1\\).", formula: "x ∈ ]−2, 1]" } }
+  ],
+  11: [
+    { difficulty: "medium", title: "حل معادلة لوغاريتمية", prompt: "حل بشرط \\(x > 0\\):", formula: "\\ln(x) + \\ln(2) = \\ln(10)", hint: "حوّل الجمع إلى جداء داخل \\(\\ln\\).", step1: { title: "دمج اللوغاريتمين", explanation: "\\(\\ln(2x) = \\ln(10)\\).", formula: "2x = 10" }, step2: { title: "التحقق من الشرط", explanation: "\\(x = 5 > 0\\) مقبول.", formula: "x = 5" }, finalAnswer: { title: "الحل المقبول", explanation: "يحقق شرط التعريف.", formula: "S = \\{5\\}" } },
+    { difficulty: "hard", title: "معادلة أسية باللوغاريتم", prompt: "أوجد قيمة \\(x\\):", formula: "e^{2x − 1} = e^{5}", hint: "ساوِ الأسين لأن الدالة الأسية متباينة.", step1: { title: "مساواة الأسس", explanation: "\\(2x − 1 = 5\\).", formula: "2x = 6" }, step2: { title: "القسمة على 2", explanation: "نحصل على \\(x = 3\\).", formula: "x = 3" }, finalAnswer: { title: "الناتج النهائي", explanation: "تحقق بالتعويض.", formula: "x = 3" } }
+  ],
+  12: [
+    { difficulty: "medium", title: "مجموع متتالية حسابية", prompt: "احسب مجموع أول 5 حدود للمتتالية \\(2, 4, 6, 8, 10\\):", formula: "S_{n} = \\frac{n(u_{1}+u_{n})}{2}", hint: "طبّق قانون المجموع مباشرة.", step1: { title: "التعويض", explanation: "\\(n=5, u_{1}=2, u_{5}=10\\).", formula: "\\frac{5(2+10)}{2}" }, step2: { title: "التبسيط", explanation: "\\(\\frac{60}{2}\\).", formula: "30" }, finalAnswer: { title: "الناتج النهائي", explanation: "المجموع الكلي.", formula: "S_{5} = 30" } },
+    { difficulty: "hard", title: "إيجاد أساس متتالية هندسية", prompt: "متتالية هندسية فيها \\(u_{1}=3\\) و \\(u_{4}=24\\). أوجد الأساس \\(q\\):", formula: "u_{4} = u_{1} · q^{3}", hint: "اقسم على \\(u_{1}\\) ثم خذ الجذر التكعيبي.", step1: { title: "عزل القوة", explanation: "\\(q^{3} = \\frac{24}{3} = 8\\).", formula: "q^{3} = 8" }, step2: { title: "الجذر التكعيبي", explanation: "\\(\\cbrt{8} = 2\\).", formula: "q = 2" }, finalAnswer: { title: "الناتج النهائي", explanation: "الأساس الهندسي.", formula: "q = 2" } }
+  ],
+  13: [
+    { difficulty: "medium", title: "منقول مصفوفة", prompt: "احسب البعد الجديد لمنقول المصفوفة \\(A_{(2,3)}\\):", formula: "(A^{T})", hint: "المنقول يبدّل الأسطر والأعمدة.", step1: { title: "تبديل الأبعاد", explanation: "السطران يصبحان عمودين.", formula: "A^{T} : (3 × 2)" }, step2: { title: "التحقق", explanation: "عدد العناصر يبقى \\(6\\).", formula: "3 × 2 = 6" }, finalAnswer: { title: "الناتج النهائي", explanation: "بعد المصفوفة المنقولة.", formula: "(3, 2)" } },
+    { difficulty: "hard", title: "عنصر من جداء مصفوفتين", prompt: "احسب الجداء السطري-العمودي \\([1, 2, −1] · [3, 0, 4]^{T}\\):", formula: "1(3) + 2(0) + (−1)(4)", hint: "اضرب كل عنصر بمقابله ثم اجمع.", step1: { title: "ضرب العناصر", explanation: "\\(3 + 0 − 4\\).", formula: "3 − 4" }, step2: { title: "الجمع", explanation: "انتبه للإشارة السالبة.", formula: "−1" }, finalAnswer: { title: "الناتج النهائي", explanation: "قيمة العنصر الناتج.", formula: "−1" } }
+  ],
+  14: [
+    { difficulty: "medium", title: "قيمة بارامتر تجعل المصفوفة شاذة", prompt: "أوجد \\(k\\) التي تجعل \\(\\det \\begin{pmatrix} k & 2 \\\\ 3 & 6 \\end{pmatrix} = 0\\):", formula: "6k − 6 = 0", hint: "ساوِ المحدد بالصفر.", step1: { title: "كتابة المحدد", explanation: "\\(k(6) − 2(3) = 6k − 6\\).", formula: "6k − 6 = 0" }, step2: { title: "حل المعادلة", explanation: "\\(6k = 6 ⇒ k = 1\\).", formula: "k = 1" }, finalAnswer: { title: "الناتج النهائي", explanation: "عند \\(k=1\\) لا يوجد مقلوب.", formula: "k = 1" } },
+    { difficulty: "hard", title: "محدد مصفوفة مثلثية", prompt: "احسب محدد المصفوفة العلوية \\(\\begin{pmatrix} 2 & 5 \\\\ 0 & 4 \\end{pmatrix}\\):", formula: "2×4 − 5×0", hint: "محدد المثلثية يساوي جداء عناصر القطر الرئيسي.", step1: { title: "تطبيق القاعدة", explanation: "\\(2 × 4 = 8\\).", formula: "8 − 0" }, step2: { title: "الاستنتاج", explanation: "لأن \\(8 ≠ 0\\) المصفوفة قابلة للانعكاس.", formula: "\\det = 8" }, finalAnswer: { title: "الناتج النهائي", explanation: "نتيجة سريعة ودقيقة.", formula: "8" } }
+  ],
+  15: [
+    { difficulty: "medium", title: "مجال تابع جذري في البسط", prompt: "أوجد مجموعة تعريف \\(f(x) = \\sqrt{4 − x}\\):", formula: "4 − x ≥ 0", hint: "انتبه لقلب الإشارة عند نقل \\(−x\\).", step1: { title: "شرط الجذر الزوجي", explanation: "\\(4 − x ≥ 0 ⇒ x ≤ 4\\).", formula: "x ≤ 4" }, step2: { title: "صيغة المجال", explanation: "الطرف \\(4\\) مغلق.", formula: "]−∞, 4]" }, finalAnswer: { title: "مجموعة التعريف", explanation: "جميع الأعداد الأصغر أو تساوي 4.", formula: "D_{f} = ]−∞, 4]" } },
+    { difficulty: "hard", title: "مجال تابع لوغاريتمي كسري", prompt: "أوجد شرط تعريف \\(f(x) = \\ln(x^{2} − 1)\\):", formula: "x^{2} − 1 > 0", hint: "خارج الجذرين \\(−1\\) و \\(1\\) مفتوحان.", step1: { title: "إيجاد الجذرين", explanation: "\\(x^{2} = 1 ⇒ x = ±1\\).", formula: "(x−1)(x+1) > 0" }, step2: { title: "تحديد الموجب تماماً", explanation: "خارج المجال \\([−1, 1]\\).", formula: "]−∞, −1[ ∪ ]1, +∞[" }, finalAnswer: { title: "مجموعة التعريف", explanation: "اتحاد مجالين مفتوحين.", formula: "D_{f} = ]−∞, −1[ ∪ ]1, +∞[" } }
+  ],
+  16: [
+    { difficulty: "medium", title: "نهاية عند اللانهاية", prompt: "احسب:", formula: "\\lim_{x \\to +∞} \\frac{3x^{2} + 1}{x^{2} − 5}", hint: "اقسم على أعلى أس \\(x^{2}\\).", step1: { title: "أخذ الحدين المسيطرين", explanation: "\\(\\frac{3x^{2}}{x^{2}}\\).", formula: "3" }, step2: { title: "التأكيد", explanation: "الحدود الكسرية تؤول إلى صفر.", formula: "\\frac{3 + 0}{1 − 0} = 3" }, finalAnswer: { title: "الناتج النهائي", explanation: "خط تقارب أفقي \\(y = 3\\).", formula: "3" } },
+    { difficulty: "hard", title: "إزالة عدم تعيين بالمرافق", prompt: "احسب:", formula: "\\lim_{x \\to 0} \\frac{\\sqrt{x + 1} − 1}{x}", hint: "اضرب البسط والمقام بمرافق البسط.", step1: { title: "الضرب بالمرافق", explanation: "البسط يصبح \\((x+1)−1 = x\\).", formula: "\\frac{x}{x(\\sqrt{x+1}+1)}" }, step2: { title: "الاختصار والتعويض", explanation: "نعوض \\(x = 0\\).", formula: "\\frac{1}{\\sqrt{1} + 1} = \\frac{1}{2}" }, finalAnswer: { title: "الناتج النهائي", explanation: "قيمة النهاية الدقيقة.", formula: "\\frac{1}{2}" } }
+  ],
+  17: [
+    { difficulty: "medium", title: "استمرار كثير حدود", prompt: "هل \\(f(x) = x^{3} − 2x + 7\\) مستمر عند \\(x = 2\\)؟", formula: "f(2) = 8 − 4 + 7 = 11", hint: "كثيرات الحدود مستمرة دوماً على \\(ℝ\\).", step1: { title: "النهاية عند 2", explanation: "التعويض المباشر يعطي \\(11\\).", formula: "\\lim_{x \\to 2} f(x) = 11" }, step2: { title: "المطابقة مع قيمة التابع", explanation: "\\(f(2) = 11\\).", formula: "11 = 11" }, finalAnswer: { title: "الحكم", explanation: "مستمر عند \\(x = 2\\).", formula: "\\text{مستمر}" } },
+    { difficulty: "hard", title: "إيجاد ثابت للاستمرار", prompt: "إذا كان \\(f(x) = kx + 1\\) لـ \\(x < 2\\) و \\(f(x) = 9\\) لـ \\(x ≥ 2\\)، أوجد \\(k\\):", formula: "2k + 1 = 9", hint: "ساوِ النهاية اليسرى باليمنى.", step1: { title: "تشكيل المعادلة", explanation: "\\(2k + 1 = 9\\).", formula: "2k = 8" }, step2: { title: "الحل", explanation: "اقسم على \\(2\\).", formula: "k = 4" }, finalAnswer: { title: "الناتج النهائي", explanation: "القيمة التي تضمن الاستمرار.", formula: "k = 4" } }
+  ],
+  18: [
+    { difficulty: "medium", title: "مشتق جداء تابعين", prompt: "اشتق \\(f(x) = x · e^{x}\\)", formula: "(uv)' = u'v + uv'", hint: "مشتق \\(e^{x}\\) هو نفسه.", step1: { title: "تطبيق القاعدة", explanation: "\\(1 · e^{x} + x · e^{x}\\).", formula: "e^{x} + xe^{x}" }, step2: { title: "إخراج عامل مشترك", explanation: "نبسّط بإخراج \\(e^{x}\\).", formula: "(1 + x)e^{x}" }, finalAnswer: { title: "الناتج النهائي", explanation: "صيغة مبسطة.", formula: "f'(x) = (1 + x)e^{x}" } },
+    { difficulty: "hard", title: "مشتق تابع لوغاريتمي مركب", prompt: "اشتق \\(f(x) = \\ln(x^{2} + 1)\\)", formula: "(\\ln u)' = \\frac{u'}{u}", hint: "لا تنسَ أن \\(x^{2}+1 > 0\\) دوماً.", step1: { title: "مشتق الداخل", explanation: "\\(u' = 2x\\).", formula: "\\frac{2x}{x^{2} + 1}" }, step2: { title: "التحقق من الشرط", explanation: "المقام موجب تماماً دوماً.", formula: "x^{2} + 1 > 0" }, finalAnswer: { title: "الناتج النهائي", explanation: "صيغة دقيقة.", formula: "f'(x) = \\frac{2x}{x^{2} + 1}" } }
+  ],
+  19: [
+    { difficulty: "medium", title: "معرفة التزايد والتناقص", prompt: "حدد مجال تزايد \\(f(x) = x^{2} − 4x\\)", formula: "f'(x) = 2x − 4 > 0", hint: "حل متراجحة المشتق الموجب.", step1: { title: "اشتقاق التابع", explanation: "\\(f'(x) = 2x − 4\\).", formula: "2x − 4 > 0" }, step2: { title: "حل المتراجحة", explanation: "\\(x > 2\\).", formula: "[2, +∞[" }, finalAnswer: { title: "مجال التزايد", explanation: "متزايد بعد القيمة الحرجة \\(2\\).", formula: "[2, +∞[" } },
+    { difficulty: "hard", title: "القيمة الصغرى المحلية", prompt: "أوجد القيمة الصغرى لـ \\(f(x) = x^{2} − 4x + 7\\)", formula: "f'(x) = 0 ⇒ x = 2", hint: "عوّض \\(x = 2\\) في التابع الأصلي \\(f\\) لا في \\(f'\\).", step1: { title: "إيجاد النقطة الحرجة", explanation: "\\(2x − 4 = 0 ⇒ x = 2\\).", formula: "x = 2" }, step2: { title: "حساب قيمة التابع", explanation: "\\(f(2) = 4 − 8 + 7\\).", formula: "f(2) = 3" }, finalAnswer: { title: "القيمة الصغرى", explanation: "تحدث عند النقطة \\((2, 3)\\).", formula: "f(2) = 3" } }
+  ],
+  20: [
+    { difficulty: "medium", title: "تكامل محدود بسيط", prompt: "احسب:", formula: "∫_{1}^{3} 2\\,dx", hint: "التابع الأصلي للثابت هو \\(2x\\).", step1: { title: "إيجاد التابع الأصلي", explanation: "\\(F(x) = 2x\\).", formula: "[2x]_{1}^{3}" }, step2: { title: "التعويض والفرق", explanation: "\\(2(3) − 2(1) = 6 − 2\\).", formula: "4" }, finalAnswer: { title: "الناتج النهائي", explanation: "مساحة مستطيل عرضه \\(2\\) وارتفاعه \\(2\\).", formula: "4" } },
+    { difficulty: "hard", title: "تكامل محدود أسي", prompt: "احسب:", formula: "∫_{0}^{1} e^{x}\\,dx", hint: "التابع الأصلي لـ \\(e^{x}\\) هو نفسه و \\(e^{0}=1\\).", step1: { title: "تطبيق نيوتن-لايبنتز", explanation: "\\(F(1) − F(0)\\).", formula: "e^{1} − e^{0}" }, step2: { title: "التبسيط", explanation: "نستبدل \\(e^{0} = 1\\).", formula: "e − 1" }, finalAnswer: { title: "الناتج النهائي", explanation: "قيمة دقيقة موجبة.", formula: "e − 1" } }
+  ]
+};
+
+function normalizeDifficulty(d) {
+  if (d === "direct" || d === "easy") return "easy";
+  if (d === "trap" || d === "hard") return "hard";
+  return "medium";
+}
+
 function enrichModules() {
   MODULES.forEach((mod) => {
     mod.visualAidIds = MODULE_VISUAL_AIDS[mod.id] || [];
     mod.visualAidConfig = MODULE_VISUAL_CONFIG[mod.id] || {};
-    const pitfalls = MODULE_PITFALLS[mod.id];
-    if (pitfalls && Array.isArray(mod.guidedExercises)) {
-      mod.guidedExercises.forEach((ex) => {
-        if (ex.step1 && !ex.step1.pitfall) ex.step1.pitfall = pitfalls.step1;
-        if (ex.step2 && !ex.step2.pitfall) ex.step2.pitfall = pitfalls.step2;
+    mod.trapExamples = MODULE_TRAP_EXAMPLES[mod.id] || [];
+
+    // Ensure every rule has a clear spoken Arabic script (and optional audioUrl slot)
+    if (Array.isArray(mod.rules)) {
+      mod.rules.forEach((r) => {
+        if (!r.audioScript) {
+          r.audioScript = [
+            r.label,
+            r.formula ? "الصيغة: " + r.formula : "",
+            r.note || ""
+          ].filter(Boolean).join(". ");
+        }
+        if (typeof r.audioUrl !== "string") r.audioUrl = "";
       });
     }
+
+    const pitfalls = MODULE_PITFALLS[mod.id];
+    if (Array.isArray(mod.guidedExercises)) {
+      const extras = MODULE_EXTRA_EXERCISES[mod.id] || [];
+      const existingTitles = new Set(mod.guidedExercises.map((e) => e.title));
+      extras.forEach((ex) => {
+        if (!existingTitles.has(ex.title)) mod.guidedExercises.push(ex);
+      });
+      mod.guidedExercises.forEach((ex) => {
+        ex.difficulty = normalizeDifficulty(ex.difficulty);
+        if (pitfalls) {
+          if (ex.step1 && !ex.step1.pitfall) ex.step1.pitfall = pitfalls.step1;
+          if (ex.step2 && !ex.step2.pitfall) ex.step2.pitfall = pitfalls.step2;
+        }
+      });
+    }
+
     if (MODULE_EXAM_DATA[mod.id]) {
       mod.examChallenge = MODULE_EXAM_DATA[mod.id];
     }
@@ -2057,7 +2402,6 @@ enrichModules();
 window.MASAR_DATA = {
   STAGES,
   MODULES,
-  PLACEMENT_QUESTIONS,
   STAGE_EXAMS,
   getExamFormulas: function () {
     return buildExamFormulasRegistry(MODULES);

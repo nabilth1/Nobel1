@@ -18,7 +18,7 @@
     fontSize: "masar_font_size",
     examAttempts: "masar_exam_attempts",
     collapsedStages: "masar_collapsed_stages",
-    placementResult: "masar_placement_result",
+    stepProgress: "masar_step_progress",
     stageExams: "masar_stage_exams",
     errorReports: "masar_error_reports",
     schemaVersion: "masar_schema_version"
@@ -79,7 +79,7 @@
       guidedState: {},
       examAttempts: {},
       collapsedStages: [],
-      placementResult: null,
+      stepProgress: {},
       stageExams: {},
       errorReports: []
     };
@@ -99,7 +99,7 @@
       collapsedStages: Array.isArray(safeReadJson(KEYS.collapsedStages, []))
         ? safeReadJson(KEYS.collapsedStages, []).map(String)
         : [],
-      placementResult: safeReadJson(KEYS.placementResult, null),
+      stepProgress: safeReadJson(KEYS.stepProgress, {}),
       stageExams: safeReadJson(KEYS.stageExams, {}),
       errorReports: Array.isArray(safeReadJson(KEYS.errorReports, []))
         ? safeReadJson(KEYS.errorReports, [])
@@ -111,6 +111,9 @@
     }
     if (!state.examAttempts || typeof state.examAttempts !== "object" || Array.isArray(state.examAttempts)) {
       state.examAttempts = {};
+    }
+    if (!state.stepProgress || typeof state.stepProgress !== "object" || Array.isArray(state.stepProgress)) {
+      state.stepProgress = {};
     }
     if (!state.stageExams || typeof state.stageExams !== "object" || Array.isArray(state.stageExams)) {
       state.stageExams = {};
@@ -147,7 +150,7 @@
       const arr = s.collapsedStages instanceof Set ? Array.from(s.collapsedStages) : s.collapsedStages;
       safeWrite(KEYS.collapsedStages, Array.isArray(arr) ? arr.map(String) : []);
     }
-    if ("placementResult" in s) safeWrite(KEYS.placementResult, s.placementResult || null);
+    if ("stepProgress" in s) safeWrite(KEYS.stepProgress, s.stepProgress || {});
     if ("stageExams" in s) safeWrite(KEYS.stageExams, s.stageExams || {});
     if ("errorReports" in s) safeWrite(KEYS.errorReports, Array.isArray(s.errorReports) ? s.errorReports : []);
     safeWrite(KEYS.schemaVersion, String(SCHEMA_VERSION));
@@ -203,7 +206,7 @@
       guidedState: payload.guidedState && typeof payload.guidedState === "object" && !Array.isArray(payload.guidedState) ? payload.guidedState : {},
       examAttempts: payload.examAttempts && typeof payload.examAttempts === "object" && !Array.isArray(payload.examAttempts) ? payload.examAttempts : {},
       collapsedStages: Array.isArray(payload.collapsedStages) ? payload.collapsedStages.map(String) : [],
-      placementResult: payload.placementResult && typeof payload.placementResult === "object" ? payload.placementResult : null,
+      stepProgress: payload.stepProgress && typeof payload.stepProgress === "object" && !Array.isArray(payload.stepProgress) ? payload.stepProgress : {},
       stageExams: payload.stageExams && typeof payload.stageExams === "object" && !Array.isArray(payload.stageExams) ? payload.stageExams : {},
       errorReports: Array.isArray(payload.errorReports) ? payload.errorReports : []
     };
@@ -232,6 +235,10 @@
     const mergedGuided = { ...current.guidedState };
     Object.keys(incoming.guidedState).forEach((k) => {
       mergedGuided[k] = Math.max(Number(mergedGuided[k] || 0), Number(incoming.guidedState[k] || 0));
+    });
+    const mergedStepProgress = { ...current.stepProgress };
+    Object.keys(incoming.stepProgress || {}).forEach((k) => {
+      mergedStepProgress[k] = Math.max(Number(mergedStepProgress[k] || 0), Number(incoming.stepProgress[k] || 0));
     });
     const mergedExams = { ...current.examAttempts };
     Object.keys(incoming.examAttempts).forEach((k) => {
@@ -264,7 +271,7 @@
       guidedState: mergedGuided,
       examAttempts: mergedExams,
       collapsedStages: Array.from(new Set([...current.collapsedStages, ...incoming.collapsedStages])),
-      placementResult: incoming.placementResult || current.placementResult,
+      stepProgress: mergedStepProgress,
       stageExams: mergedStageExams,
       errorReports: mergedReports
     };

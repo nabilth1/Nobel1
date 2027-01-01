@@ -2194,3 +2194,346 @@ html.dark .lesson-topbar {
   }
 }
 
+/* =====================================================================
+ * Phase 3: Ultra-Clean Unit Cards, Linear Step Path, Audio Player & Traps
+ * ZERO PURPLE — uses Warm Ivory / Deep Midnight Navy tokens exclusively
+ * ===================================================================== */
+
+/* Minimal Outer Unit Card (Title + Training Level + Progress % ONLY) */
+.unit-card-minimal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  min-height: 126px;
+  text-align: right;
+  padding: 20px 20px 18px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
+  color: var(--text);
+  cursor: pointer;
+  font-family: inherit;
+  transition: transform 0.14s ease, border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.unit-card-minimal:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--accent);
+}
+
+.unit-card-minimal:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.unit-card-minimal.is-new {
+  border-inline-start-color: var(--border-strong);
+}
+
+.unit-card-minimal.is-progress {
+  border-inline-start-color: var(--accent);
+}
+
+.unit-card-minimal.is-done {
+  border-inline-start-color: var(--success);
+  background: linear-gradient(135deg, var(--success-soft) 0%, var(--surface) 44%);
+}
+
+.unit-card-minimal.is-review {
+  border-inline-start-color: var(--amber);
+  background: linear-gradient(135deg, var(--amber-tint) 0%, var(--surface) 48%);
+}
+
+.unit-card-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: clamp(1.14rem, 2.2vw, 1.3rem);
+  font-weight: 800;
+  line-height: 1.4;
+  color: var(--text);
+  letter-spacing: -0.01em;
+}
+
+.unit-card-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.unit-card-level {
+  color: var(--text-muted);
+}
+
+.unit-card-minimal.is-progress .unit-card-level {
+  color: var(--accent-text);
+}
+
+.unit-card-minimal.is-done .unit-card-level {
+  color: var(--success);
+}
+
+.unit-card-minimal.is-review .unit-card-level {
+  color: var(--amber-text);
+}
+
+.unit-card-pct {
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.unit-card-track {
+  width: 100%;
+  height: 6px;
+  background: var(--surface-subtle);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.unit-card-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: width 0.3s ease;
+}
+
+.unit-card-minimal.is-progress .unit-card-fill {
+  background: var(--accent);
+}
+
+.unit-card-minimal.is-done .unit-card-fill {
+  background: var(--success);
+}
+
+.unit-card-minimal.is-review .unit-card-fill {
+  background: var(--amber);
+}
+
+/* Linear Sequential Progress Header (replaces Top Tab Bar) */
+.lesson-topbar-title {
+  font-family: var(--font-heading);
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text);
+  text-align: center;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.linear-progress-track {
+  width: 100%;
+  height: 4px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+}
+
+.linear-progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.28s ease;
+}
+
+.linear-step-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+/* Rule Audio Player (HTML5 <audio> + Arabic Web Speech API fallback) */
+.audio-mount {
+  margin-top: 12px;
+}
+
+.ap-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.ap-play-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+}
+
+html.dark .ap-play-btn {
+  color: #0B1220;
+}
+
+.ap-play-btn:hover {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+
+.ap-play-btn.is-playing {
+  background: var(--amber);
+  border-color: var(--amber-strong);
+  color: #FFFFFF;
+}
+
+html.dark .ap-play-btn.is-playing {
+  color: #0B1220;
+}
+
+.ap-icon {
+  font-size: 0.8rem;
+  line-height: 1;
+}
+
+.ap-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 130px;
+}
+
+.ap-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ap-status {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.ap-speed-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.ap-speed-btn {
+  min-height: 36px;
+  min-width: 44px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  direction: ltr;
+  unicode-bidi: isolate;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.ap-speed-btn:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+.ap-speed-btn.is-active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* Worked Trap Examples (Step 2: الفخوخ والتنبيهات) */
+.trap-examples-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.trap-example-card {
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--amber);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.trap-ex-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--amber-text);
+}
+
+/* Bottom Bar Review Button Active State */
+.btn.is-review-active {
+  background: var(--amber-soft);
+  border-color: var(--amber);
+  color: var(--amber-text);
+}
+
+.lesson-bottom-inner .btn {
+  flex: 1 1 0;
+  max-width: 280px;
+  min-height: 46px;
+  justify-content: center;
+}
+
+@media (max-width: 480px) {
+  .ap-bar {
+    gap: 8px;
+  }
+  .ap-play-btn {
+    width: 100%;
+  }
+  .ap-speed-wrap {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ap-speed-btn {
+    flex: 1 1 0;
+    min-height: 40px;
+  }
+  .unit-card-minimal {
+    min-height: 112px;
+    padding: 16px;
+  }
+}
+
+
