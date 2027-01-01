@@ -8,6 +8,8 @@
   const VISUALS = window.MASAR_VISUAL_AIDS;
   const SMART = window.MASAR_SMART_INPUT;
   const NOTEBOOK = window.MASAR_NOTEBOOK;
+  const HINTS = window.MASAR_HINT_STEPS;
+  const SPOT = window.MASAR_SPOT_ERRORS;
   const STORAGE = window.MASAR_STORAGE;
   const PHASE2 = window.MASAR_PHASE2;
   const CONFIG = window.MASAR_CONFIG || { IS_BETA: false, SUPPORT_EMAIL: "", ENABLE_PHOTO_GRADING: false };
@@ -40,6 +42,7 @@
       stepProgress: saved.stepProgress || {}, // { [moduleId]: 0..4 }
       lastLocation: saved.lastLocation || null, // { moduleId, step, ts }
       reviewMarks: saved.reviewMarks || {}, // { [moduleId]: { step, ts } }
+      spotErrorsSolved: new Set(saved.spotErrorsSolved || []),
       devExamUnlock: !!saved.devExamUnlock,
 
       searchQuery: "",
@@ -71,6 +74,10 @@
   let activeRuleCues = {}; // ri -> cues[]
   let activeExStepCues = {}; // "ri:ei:si" -> cues[]
   let toastTimer = null;
+  // Feature 5: "تحدي بدون تلميحات" 10s lock state (in-memory per session)
+  const unlockedHintKeys = new Set();
+  const hintLockRemaining = {}; // key -> seconds left (1..10)
+  let hintLockInterval = null;
 
   function persistAll() {
     STORAGE.saveState({
@@ -84,6 +91,7 @@
       stepProgress: state.stepProgress,
       lastLocation: state.lastLocation,
       reviewMarks: state.reviewMarks,
+      spotErrorsSolved: state.spotErrorsSolved,
       devExamUnlock: state.devExamUnlock
     });
   }
@@ -162,7 +170,27 @@
       statusClass = "is-progress";
     }
 
-    return { pct, levelLabel, statusClass };
+    // Feature 4: "قوة الفهم" automatic color status indicator
+    const examPct = exam && exam.total ? Math.round(((exam.score || 0) / Math.max(1, exam.total)) * 100) : null;
+    let strengthKey = "new";
+    let strengthLabel = "لم تبدأ بعد";
+    let strengthWidth = 0;
+
+    if (state.needsReviewIds.has(modId) || (exam && (!exam.ok || (examPct !== null && examPct < 80)))) {
+      strengthKey = "weak";
+      strengthLabel = "تحتاج مراجعة";
+      strengthWidth = Math.max(24, pct);
+    } else if ((exam && exam.ok && examPct !== null && examPct >= 80) || (state.completedIds.has(modId) && !exam)) {
+      strengthKey = "mastered";
+      strengthLabel = "مُتقنة";
+      strengthWidth = 100;
+    } else if (pct > 0 || reachedStep >= 1 || exDone > 0 || state.inProgressIds.has(modId)) {
+      strengthKey = "learning";
+      strengthLabel = "قيد التقدّم";
+      strengthWidth = Math.max(22, pct);
+    }
+
+    return { pct, levelLabel, statusClass, strengthKey, strengthLabel, strengthWidth };
   }
 
   const ROUTE_ICON_SVG = `
@@ -293,6 +321,13 @@
         return `
           <button type="button" class="unit-card-minimal ${prog.statusClass}" data-open-mod="${m.id}">
             <h2 class="unit-card-title">${TEX.escapeHtml(m.title)}</h2>
+            <div class="unit-strength-row is-${prog.strengthKey}" aria-label="قوة الفهم: ${prog.strengthLabel}">
+              <span class="unit-strength-dot" aria-hidden="true"></span>
+              <span class="unit-strength-label">${prog.strengthLabel}</span>
+              <span class="unit-strength-mini-track" aria-hidden="true">
+                <span class="unit-strength-mini-fill" style="width:${prog.strengthWidth}%"></span>
+              </span>
+            </div>
             <div class="unit-card-meta">
               <span class="unit-card-level">${TEX.escapeHtml(prog.levelLabel)}</span>
               <span class="unit-card-pct">${prog.pct}%</span>
@@ -313,8 +348,16 @@
     if (AUDIO && typeof AUDIO.stopAll === "function") AUDIO.stopAll();
   }
 
+  function stopHintLockTimer() {
+    if (hintLockInterval) {
+      clearInterval(hintLockInterval);
+      hintLockInterval = null;
+    }
+  }
+
   function destroyActiveMedia() {
     stopAudioNow();
+    stopHintLockTimer();
     if (activeScratchpad && typeof activeScratchpad.destroy === "function") activeScratchpad.destroy();
     activeScratchpad = null;
     activeKeypad = null;
@@ -407,6 +450,7 @@
 
   function closeModule() {
     destroyActiveMedia();
+    closeUnitFormulaSheet();
     state.activeModuleId = null;
     const overlay = document.getElementById("lesson-overlay");
     if (overlay) overlay.hidden = true;
@@ -646,11 +690,21 @@
                   activeExStepCues[`${ri}:${ei}:${si}`] = sCues;
                   registerCues(sCues, ex.audioUrl || "");
                 }
+                const whyHtml = (HINTS && typeof HINTS.renderWhyToggleHtml === "function")
+                  ? HINTS.renderWhyToggleHtml(
+                      stp.reason || (HINTS.getStepReason ? HINTS.getStepReason(`${stp.title || ""} ${stp.text || ""} ${stp.formula || ""}`) : ""),
+                      `why-ex-${stpId}`
+                    )
+                  : "";
                 return `
                   <div class="rule-ex-step" data-step-id="${stpId}">
                     <span class="step-num" aria-hidden="true">${si + 1}</span>
                     <div class="step-body">
-                      <strong>${TEX.escapeHtml(stp.title)}</strong>
+                      <div class="step-head-why">
+                        <strong>${TEX.escapeHtml(stp.title)}</strong>
+                        ${whyHtml ? `<button type="button" class="why-step-btn" data-why-toggle="why-ex-${stpId}" aria-expanded="false" aria-controls="why-ex-${stpId}" title="ليش عملنا هيك؟" aria-label="ليش عملنا هيك؟">(؟)</button>` : ""}
+                      </div>
+                      ${whyHtml ? `<div class="why-step-note" id="why-ex-${stpId}" hidden><strong class="why-step-label">ليش عملنا هيك؟</strong><span>${TEX.renderInlineText(stp.reason || HINTS.getStepReason(`${stp.title || ""} ${stp.text || ""} ${stp.formula || ""}`))}</span></div>` : ""}
                       <p class="rule-note">${TEX.renderInlineText(stp.text)}</p>
                       ${stpFormulaHtml}
                     </div>
@@ -658,11 +712,22 @@
               })
               .join("");
 
+            const exHintSteps = (HINTS && typeof HINTS.generateHintSteps === "function")
+              ? (ex.hintSteps || HINTS.generateHintSteps(ex, { kind: "example", key: `ex:${mod.id}:${ri}:${ei}`, formula: (ex.steps && ex.steps[0] && ex.steps[0].formula) || "", prompt: ex.prompt || "" }))
+              : [];
+            const exHintHtml = (HINTS && typeof HINTS.renderHintCardHtml === "function" && exHintSteps.length)
+              ? `<details class="hint-disclosure">
+                  <summary>💡 تلميح: كيف ننفّذها خطوة بخطوة؟</summary>
+                  ${HINTS.renderHintCardHtml(ex.hint || "ابدأ بكتابة العبارة الأصلية ثم طبّق القاعدة خطوة تلو الأخرى.", exHintSteps, { label: "تلميح تنفيذي", className: "is-inside-details" })}
+                </details>`
+              : "";
+
             return `
               <article class="rule-example-card">
                 <div class="rule-ex-head">
                   <h4 class="rule-ex-title">${TEX.escapeHtml(ex.title)}</h4>
                   <p class="rule-ex-prompt">${TEX.renderInlineText(ex.prompt)}</p>
+                  ${exHintHtml}
                 </div>
                 <div class="rule-ex-steps">${exStepsHtml}</div>
                 <div class="audio-mount rule-ex-audio" data-audio-ex="${ri}:${ei}"></div>
@@ -702,17 +767,25 @@
       .join("");
 
     const stepsHtml = (mod.exampleSteps || [])
-      .map(
-        (st, idx) => `
+      .map((st, idx) => {
+        const wId = `why-main-${mod.id}-${idx}`;
+        const wReason = HINTS && typeof HINTS.getStepReason === "function"
+          ? HINTS.getStepReason(`${st.title || ""} ${st.explanation || ""} ${st.formula || ""}`, st.reason)
+          : "";
+        return `
       <div class="step-item">
         <span class="step-num">${idx + 1}</span>
         <div class="step-body">
-          <strong>${TEX.escapeHtml(st.title)}</strong>
+          <div class="step-head-why">
+            <strong>${TEX.escapeHtml(st.title)}</strong>
+            ${wReason ? `<button type="button" class="why-step-btn" data-why-toggle="${wId}" aria-expanded="false" aria-controls="${wId}" title="ليش عملنا هيك؟" aria-label="ليش عملنا هيك؟">(؟)</button>` : ""}
+          </div>
+          ${wReason ? `<div class="why-step-note" id="${wId}" hidden><strong class="why-step-label">ليش عملنا هيك؟</strong><span>${TEX.renderInlineText(wReason)}</span></div>` : ""}
           <p class="rule-note">${TEX.renderInlineText(st.explanation)}</p>
           ${st.formula ? TEX.renderBlock(st.formula) : ""}
         </div>
-      </div>`
-      )
+      </div>`;
+      })
       .join("");
 
     const visualsHtml =
@@ -782,11 +855,21 @@
     const trapExamples = Array.isArray(mod.trapExamples) ? mod.trapExamples : [];
 
     const examplesHtml = trapExamples
-      .map(
-        (ex, i) => `
+      .map((ex, i) => {
+        const trapSteps = (HINTS && typeof HINTS.generateHintSteps === "function")
+          ? (ex.hintSteps || HINTS.generateHintSteps(ex, { kind: "trap", key: `t:${mod.id}:${i}`, formula: ex.answer || "", prompt: ex.statement || "" }))
+          : [];
+        const trapHintHtml = (HINTS && typeof HINTS.renderHintCardHtml === "function" && trapSteps.length)
+          ? `<details class="hint-disclosure">
+              <summary>💡 تلميح لتجنّب الفخ قبل الحل</summary>
+              ${HINTS.renderHintCardHtml(ex.hint || "توقّف قبل الحساب السريع وافحص الشرط الذي يسبّب هذا الخطأ الشائع.", trapSteps, { label: "تلميح تنفيذي", className: "is-inside-details" })}
+            </details>`
+          : "";
+        return `
       <article class="trap-example-card">
         <h4 class="trap-ex-title">${TEX.escapeHtml(ex.title || `مثال ${i + 1}`)}</h4>
         <p>${TEX.renderInlineText(ex.statement)}</p>
+        ${trapHintHtml}
         <div class="callout is-error">
           <span class="callout-label">✗ أين يقع الخطأ؟</span>
           <p>${TEX.renderInlineText(ex.wrongWork)}</p>
@@ -796,9 +879,53 @@
           <p>${TEX.renderInlineText(ex.solutionSteps)}</p>
           ${ex.answer ? TEX.renderBlock(ex.answer) : ""}
         </div>
-      </article>`
-      )
+      </article>`;
+      })
       .join("");
+
+    // Feature 2: "اكتشف الخطأ في الحل" right after the two worked trap examples
+    const spotList = SPOT && typeof SPOT.getForModule === "function" ? SPOT.getForModule(mod.id) : [];
+    const spotHtml = spotList.length
+      ? `<section class="section-block spot-errors-section">
+          <h3 class="section-title is-error">🔍 اكتشف الخطأ في الحل (${spotList.length})</h3>
+          <p class="spot-intro">اضغط على السطر الذي يحتوي على الخطأ المتعمّد في كل حل قصير:</p>
+          <div class="spot-errors-stack">
+            ${spotList
+              .map((sp, si) => {
+                const spKey = `${mod.id}:${si}`;
+                const solved = state.spotErrorsSolved && state.spotErrorsSolved.has(spKey);
+                const linesHtml = (sp.lines || [])
+                  .map((ln, li) => `
+                    <button type="button" class="spot-line-btn${solved && li === sp.wrongIndex ? " is-found" : ""}" data-spot-key="${spKey}" data-spot-mod="${mod.id}" data-spot-idx="${si}" data-spot-line="${li}">
+                      <span class="spot-line-num" aria-hidden="true">${li + 1}</span>
+                      <span class="spot-line-text">${TEX.renderInlineText(ln.text)}</span>
+                    </button>`)
+                  .join("");
+                return `
+                  <article class="spot-card${solved ? " is-solved" : ""}" data-spot-card="${spKey}">
+                    <div class="spot-card-head">
+                      <h4 class="spot-card-title">${TEX.escapeHtml(sp.title)}</h4>
+                      ${solved ? `<span class="pill is-success">تم الحل ✓</span>` : `<span class="pill is-amber">خطأ واحد</span>`}
+                    </div>
+                    <p class="spot-prompt">${TEX.renderInlineText(sp.prompt)}</p>
+                    <div class="spot-lines" role="group" aria-label="${TEX.escapeHtml(sp.title)}">${linesHtml}</div>
+                    <div class="spot-feedback" data-spot-fb="${spKey}" ${solved ? "" : "hidden"}>
+                      ${
+                        solved
+                          ? `<div class="callout is-success">
+                              <span class="callout-label">✓ أحسنت — اكتشفت الخطأ في السطر ${sp.wrongIndex + 1}</span>
+                              <p>${TEX.renderInlineText(sp.explanation)}</p>
+                              <p class="spot-correction"><strong>التصحيح:</strong> ${TEX.renderInlineText(sp.correction)}</p>
+                            </div>`
+                          : ""
+                      }
+                    </div>
+                  </article>`;
+              })
+              .join("")}
+          </div>
+        </section>`
+      : "";
 
     return `
       <div class="tab-panel" data-panel="pitfalls">
@@ -846,6 +973,8 @@
           <div class="trap-examples-stack">${examplesHtml}</div>
         </section>
 
+        ${spotHtml}
+
         <div>
           <button type="button" class="report-link-btn" data-open-report>⚑ أبلغ عن خطأ مطبعي أو علمي</button>
         </div>
@@ -869,20 +998,55 @@
         const key = `${mod.id}:${idx}`;
         const stage = Number(state.guidedState[key] || 0);
         const dm = diffMeta[ex.difficulty] || diffMeta.medium;
+        // Feature 5: "تحدي بدون تلميحات" on the last 2 training exercises (4 & 5)
+        const isChallengeEx = exercises.length >= 4 && idx >= exercises.length - 2;
+        let lockSec = 0;
+        if (isChallengeEx && stage === 0 && !unlockedHintKeys.has(key)) {
+          if (typeof hintLockRemaining[key] !== "number") {
+            hintLockRemaining[key] = 10;
+          }
+          lockSec = hintLockRemaining[key];
+          if (lockSec <= 0) unlockedHintKeys.add(key);
+        }
+        const isHintLocked = isChallengeEx && stage === 0 && lockSec > 0 && !unlockedHintKeys.has(key);
+
+        const r1 = ex.step1 && HINTS && HINTS.getStepReason ? HINTS.getStepReason(`${ex.step1.title || ""} ${ex.step1.explanation || ""} ${ex.step1.formula || ""}`, ex.step1.reason) : "";
+        const r2 = ex.step2 && HINTS && HINTS.getStepReason ? HINTS.getStepReason(`${ex.step2.title || ""} ${ex.step2.explanation || ""} ${ex.step2.formula || ""}`, ex.step2.reason) : "";
+        const rF = ex.finalAnswer && HINTS && HINTS.getStepReason ? HINTS.getStepReason(`${ex.finalAnswer.title || ""} ${ex.finalAnswer.explanation || ""} ${ex.finalAnswer.formula || ""}`, ex.finalAnswer.reason) : "";
+        const w1Id = `why-tr-${mod.id}-${idx}-1`;
+        const w2Id = `why-tr-${mod.id}-${idx}-2`;
+        const wFId = `why-tr-${mod.id}-${idx}-f`;
+
         return `
-          <article class="exercise-item" data-ex-idx="${idx}">
+          <article class="exercise-item${isChallengeEx ? " is-challenge-ex" : ""}" data-ex-idx="${idx}">
             <div class="ex-head">
               <span class="ex-title">تمرين ${idx + 1}: ${TEX.escapeHtml(ex.title)}</span>
-              <span class="pill ${dm.cls}">${dm.label}</span>
+              <div class="ex-badges">
+                ${isChallengeEx ? `<span class="pill is-info-soft">تحدّي</span>` : ""}
+                <span class="pill ${dm.cls}">${dm.label}</span>
+              </div>
             </div>
             <p>${TEX.renderInlineText(ex.prompt)}</p>
             ${ex.formula ? TEX.renderBlock(ex.formula) : ""}
 
-            ${stage >= 1 ? `<div class="callout is-amber"><span class="callout-label">💡 تلميح</span><p>${TEX.renderInlineText(ex.hint)}</p></div>` : ""}
+            ${
+              stage >= 1
+                ? (HINTS && typeof HINTS.renderHintCardHtml === "function"
+                    ? HINTS.renderHintCardHtml(
+                        ex.hint,
+                        ex.hintSteps || HINTS.generateHintSteps(ex, { kind: "guided", key: `g:${mod.id}:${idx}`, formula: ex.formula, prompt: ex.prompt })
+                      )
+                    : `<div class="callout is-amber"><span class="callout-label">💡 تلميح</span><p>${TEX.renderInlineText(ex.hint)}</p></div>`)
+                : ""
+            }
             ${
               stage >= 2 && ex.step1
                 ? `<div class="revealed-step">
-                    <strong>الخطوة 1: ${TEX.escapeHtml(ex.step1.title)}</strong>
+                    <div class="step-head-why">
+                      <strong>الخطوة 1: ${TEX.escapeHtml(ex.step1.title)}</strong>
+                      ${r1 ? `<button type="button" class="why-step-btn" data-why-toggle="${w1Id}" aria-expanded="false" aria-controls="${w1Id}" title="ليش عملنا هيك؟" aria-label="ليش عملنا هيك؟">(؟)</button>` : ""}
+                    </div>
+                    ${r1 ? `<div class="why-step-note" id="${w1Id}" hidden><strong class="why-step-label">ليش عملنا هيك؟</strong><span>${TEX.renderInlineText(r1)}</span></div>` : ""}
                     <p class="rule-note">${TEX.renderInlineText(ex.step1.explanation)}</p>
                     ${ex.step1.formula ? TEX.renderBlock(ex.step1.formula) : ""}
                     ${ex.step1.pitfall ? `<div class="pitfall-callout"><strong>وين ممكن تغلط؟</strong>${TEX.renderInlineText(ex.step1.pitfall)}</div>` : ""}
@@ -892,7 +1056,11 @@
             ${
               stage >= 3 && ex.step2
                 ? `<div class="revealed-step">
-                    <strong>الخطوة 2: ${TEX.escapeHtml(ex.step2.title)}</strong>
+                    <div class="step-head-why">
+                      <strong>الخطوة 2: ${TEX.escapeHtml(ex.step2.title)}</strong>
+                      ${r2 ? `<button type="button" class="why-step-btn" data-why-toggle="${w2Id}" aria-expanded="false" aria-controls="${w2Id}" title="ليش عملنا هيك؟" aria-label="ليش عملنا هيك؟">(؟)</button>` : ""}
+                    </div>
+                    ${r2 ? `<div class="why-step-note" id="${w2Id}" hidden><strong class="why-step-label">ليش عملنا هيك؟</strong><span>${TEX.renderInlineText(r2)}</span></div>` : ""}
                     <p class="rule-note">${TEX.renderInlineText(ex.step2.explanation)}</p>
                     ${ex.step2.formula ? TEX.renderBlock(ex.step2.formula) : ""}
                     ${ex.step2.pitfall ? `<div class="pitfall-callout"><strong>وين ممكن تغلط؟</strong>${TEX.renderInlineText(ex.step2.pitfall)}</div>` : ""}
@@ -902,9 +1070,22 @@
             ${
               stage >= 4 && ex.finalAnswer
                 ? `<div class="revealed-step is-final">
-                    <strong>✓ ${TEX.escapeHtml(ex.finalAnswer.title)}</strong>
+                    <div class="step-head-why">
+                      <strong>✓ ${TEX.escapeHtml(ex.finalAnswer.title)}</strong>
+                      ${rF ? `<button type="button" class="why-step-btn" data-why-toggle="${wFId}" aria-expanded="false" aria-controls="${wFId}" title="ليش عملنا هيك؟" aria-label="ليش عملنا هيك؟">(؟)</button>` : ""}
+                    </div>
+                    ${rF ? `<div class="why-step-note" id="${wFId}" hidden><strong class="why-step-label">ليش عملنا هيك؟</strong><span>${TEX.renderInlineText(rF)}</span></div>` : ""}
                     <p class="rule-note">${TEX.renderInlineText(ex.finalAnswer.explanation)}</p>
                     ${ex.finalAnswer.formula ? TEX.renderBlock(ex.finalAnswer.formula) : ""}
+                  </div>`
+                : ""
+            }
+
+            ${
+              isHintLocked
+                ? `<div class="hint-lock-banner" data-hint-lock-box="${key}">
+                    <span class="hint-lock-icon" aria-hidden="true">⏳</span>
+                    <span class="hint-lock-msg">تحدّي بدون تلميحات: جرّب كتابة الخطوة الأولى في دفترك قبل كشف التلميح (<strong data-hint-lock-sec="${key}">${lockSec}</strong> ث).</span>
                   </div>`
                 : ""
             }
@@ -912,9 +1093,16 @@
             <div class="reveal-controls">
               ${
                 stage < 4
-                  ? `<button type="button" class="btn btn-primary" data-reveal-next="${key}">
-                      ${stage === 0 ? "اكشف التلميح" : stage === 1 ? "اكشف الخطوة 1" : stage === 2 ? "اكشف الخطوة 2" : "اكشف الناتج النهائي"}
-                    </button>`
+                  ? (isHintLocked
+                      ? `<button type="button" class="btn btn-primary is-hint-locked" data-reveal-next="${key}" data-hint-lock-btn="${key}" disabled>
+                          اكشف التلميح (${lockSec}ث)
+                        </button>
+                        <button type="button" class="btn btn-amber" data-unlock-hint-now="${key}">
+                          أحتاج التلميح الآن
+                        </button>`
+                      : `<button type="button" class="btn btn-primary" data-reveal-next="${key}">
+                          ${stage === 0 ? "اكشف التلميح" : stage === 1 ? "اكشف الخطوة 1" : stage === 2 ? "اكشف الخطوة 2" : "اكشف الناتج النهائي"}
+                        </button>`)
                   : `<span class="pill is-success" style="align-self:center">أُنجز التمرين ✓</span>`
               }
               ${stage > 0 ? `<button type="button" class="btn btn-outline" data-reveal-reset="${key}">إعادة التمرين</button>` : ""}
@@ -929,7 +1117,7 @@
       <div class="tab-panel" data-panel="train">
         <div class="callout">
           <span class="callout-label">تدريب متدرّج (${exercises.length} تمارين)</span>
-          <p>تتدرّج التمارين من السهل إلى المتوسط ثم الصعب بنمط حل تدريجي: تلميح ← الخطوة 1 ← الخطوة 2 ← الناتج النهائي.</p>
+          <p>تتدرّج التمارين من السهل إلى المتوسط ثم الصعب بنمط حل تدريجي: تلميح ← الخطوة 1 ← الخطوة 2 ← الناتج النهائي. آخر تمرينين يبدآن بتحدٍّ لمدة 10 ثوانٍ لتجرّب حلك أولاً.</p>
         </div>
         ${html}
       </div>
@@ -1004,6 +1192,18 @@
                 <h3 class="section-title">سؤال الامتحان (10 نقاط)</h3>
                 <p>${TEX.renderInlineText(ch.prompt)}</p>
                 ${TEX.renderBlock(ch.formula)}
+                ${
+                  HINTS && typeof HINTS.renderHintCardHtml === "function"
+                    ? `<details class="hint-disclosure">
+                        <summary>💡 تلميح خطوة بخطوة (دون كشف الناتج النهائي)</summary>
+                        ${HINTS.renderHintCardHtml(
+                          ch.hint || "رتّب المعطيات وحدّد القاعدة الأساسية للوحدة قبل التعويض العددي.",
+                          ch.hintSteps || HINTS.generateHintSteps(ch, { kind: "exam", key: `exam:${mod.id}`, formula: ch.formula, prompt: ch.prompt }),
+                          { label: "تلميح تنفيذي", className: "is-inside-details" }
+                        )}
+                      </details>`
+                    : ""
+                }
                 <div id="exam-scratchpad-mount"></div>
                 <div id="exam-keypad-mount"></div>
                 <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
@@ -1050,7 +1250,16 @@
                     ? `<div class="callout ${state.quizSelected === mod.quiz.correctIndex ? "is-success" : "is-error"}">
                         <span class="callout-label">${state.quizSelected === mod.quiz.correctIndex ? "✓ إجابة صحيحة" : "✗ ليست الإجابة الصحيحة"}</span>
                         <p>${TEX.renderInlineText(state.quizSelected === mod.quiz.correctIndex ? mod.quiz.correctExplanation : mod.quiz.wrongExplanation)}</p>
-                      </div>`
+                      </div>
+                      ${
+                        state.quizSelected !== mod.quiz.correctIndex && HINTS && typeof HINTS.renderHintCardHtml === "function"
+                          ? HINTS.renderHintCardHtml(
+                              "",
+                              mod.quiz.hintSteps || HINTS.generateHintSteps(mod.quiz, { kind: "quiz", key: `quiz:${mod.id}`, formula: mod.quiz.formula, prompt: mod.quiz.question }),
+                              { label: "💡 كيف ننفّذها خطوة بخطوة؟", subTitle: "راجع خطوات التحويل قبل إعادة المحاولة:" }
+                            )
+                          : ""
+                      }`
                     : ""
                 }
               </section>`
@@ -1107,6 +1316,11 @@
         </div>
       </main>
 
+      <button type="button" class="unit-formula-fab${state.activeStep === "train" || state.activeStep === "exam" ? " is-emphasized" : ""}" id="unit-formula-fab" title="ورقة القوانين السريعة للوحدة" aria-label="ورقة القوانين السريعة للوحدة">
+        <span aria-hidden="true">📐</span>
+        <span class="uf-fab-label">قوانين الوحدة</span>
+      </button>
+
       <div class="lesson-bottom-bar">
         <div class="lesson-bottom-inner">
           <button type="button" class="btn btn-outline ${isReview ? "is-review-active" : ""}" id="lesson-review-btn">
@@ -1123,6 +1337,7 @@
     overlay.querySelector("#lesson-cs-btn").onclick = requestOpenCheatsheet;
     overlay.querySelector("#lesson-review-btn").onclick = toggleReviewCurrentUnit;
     overlay.querySelector("#lesson-next-btn").onclick = goToNextStep;
+    overlay.querySelector("#unit-formula-fab")?.addEventListener("click", () => openUnitFormulaSheet(mod));
 
     overlay.querySelectorAll("[data-jump-mod]").forEach((btn) => {
       btn.onclick = () => openModule(Number(btn.getAttribute("data-jump-mod")));
@@ -1288,11 +1503,112 @@
       requestAnimationFrame(() => TEX.fitAllDisplays(overlay));
     }
 
+    // Feature 2: "اكتشف الخطأ في الحل" interactive line clicks (Step 2)
+    if (state.activeStep === "pitfalls") {
+      overlay.querySelectorAll("[data-spot-line]").forEach((btn) => {
+        btn.onclick = () => {
+          const modId = Number(btn.getAttribute("data-spot-mod"));
+          const spIdx = Number(btn.getAttribute("data-spot-idx"));
+          const lineIdx = Number(btn.getAttribute("data-spot-line"));
+          const spKey = btn.getAttribute("data-spot-key") || `${modId}:${spIdx}`;
+          const sp = SPOT && typeof SPOT.getForModule === "function" ? SPOT.getForModule(modId)[spIdx] : null;
+          if (!sp) return;
+
+          const card = overlay.querySelector(`[data-spot-card="${spKey}"]`);
+          const fb = overlay.querySelector(`[data-spot-fb="${spKey}"]`);
+          if (card) {
+            card.querySelectorAll(".spot-line-btn").forEach((b) => b.classList.remove("is-wrong-pick"));
+          }
+
+          if (lineIdx === sp.wrongIndex) {
+            state.spotErrorsSolved.add(spKey);
+            persistAll();
+            btn.classList.add("is-found");
+            if (card) {
+              card.classList.add("is-solved");
+              const badge = card.querySelector(".spot-card-head .pill");
+              if (badge) {
+                badge.className = "pill is-success";
+                badge.textContent = "تم الحل ✓";
+              }
+            }
+            if (fb) {
+              fb.hidden = false;
+              fb.innerHTML = `<div class="callout is-success">
+                <span class="callout-label">✓ أحسنت — اكتشفت الخطأ في السطر ${sp.wrongIndex + 1}</span>
+                <p>${TEX.renderInlineText(sp.explanation)}</p>
+                <p class="spot-correction"><strong>التصحيح:</strong> ${TEX.renderInlineText(sp.correction)}</p>
+              </div>`;
+            }
+          } else {
+            btn.classList.add("is-wrong-pick");
+            if (fb) {
+              fb.hidden = false;
+              fb.innerHTML = `<div class="callout is-amber">
+                <span class="callout-label">حاول مجدداً</span>
+                <p>${TEX.renderInlineText(sp.retryHint || "هذا السطر سليم — دقّق في السطر الذي يغيّر إشارة أو شرطاً.")}</p>
+              </div>`;
+            }
+          }
+        };
+      });
+    }
+
+    // Feature 5: Start 10-second live countdown for locked Training exercises (4 & 5) without re-rendering
+    if (state.activeStep === "train") {
+      const hasLocked = overlay.querySelector("[data-hint-lock-btn]");
+      if (hasLocked) {
+        stopHintLockTimer();
+        hintLockInterval = setInterval(() => {
+          let stillLocked = 0;
+          overlay.querySelectorAll("[data-hint-lock-btn]").forEach((btn) => {
+            const k = btn.getAttribute("data-hint-lock-btn");
+            if (!k || unlockedHintKeys.has(k)) return;
+            const next = Math.max(0, Number(hintLockRemaining[k] || 0) - 1);
+            hintLockRemaining[k] = next;
+            const secEl = overlay.querySelector(`[data-hint-lock-sec="${k}"]`);
+            if (secEl) secEl.textContent = String(next);
+            if (next <= 0) {
+              unlockedHintKeys.add(k);
+              btn.disabled = false;
+              btn.classList.remove("is-hint-locked");
+              btn.textContent = "اكشف التلميح";
+              const box = overlay.querySelector(`[data-hint-lock-box="${k}"]`);
+              if (box) box.hidden = true;
+              const bypass = overlay.querySelector(`[data-unlock-hint-now="${k}"]`);
+              if (bypass) bypass.hidden = true;
+            } else {
+              btn.textContent = `اكشف التلميح (${next}ث)`;
+              stillLocked++;
+            }
+          });
+          if (stillLocked === 0) stopHintLockTimer();
+        }, 1000);
+      }
+
+      overlay.querySelectorAll("[data-unlock-hint-now]").forEach((btn) => {
+        btn.onclick = () => {
+          const key = btn.getAttribute("data-unlock-hint-now");
+          if (!key) return;
+          unlockedHintKeys.add(key);
+          hintLockRemaining[key] = 0;
+          state.guidedState[key] = Math.max(1, Number(state.guidedState[key] || 0));
+          persistAll();
+          renderUnitView();
+          renderProgressStrip();
+          renderModulesGrid();
+        };
+      });
+    }
+
     // Guided Training reveal buttons (Step 3)
     overlay.querySelectorAll("[data-reveal-next]").forEach((btn) => {
       btn.onclick = () => {
         const key = btn.getAttribute("data-reveal-next");
-        state.guidedState[key] = Math.min(4, Number(state.guidedState[key] || 0) + 1);
+        if (!key) return;
+        const nextStage = Math.min(4, Number(state.guidedState[key] || 0) + 1);
+        state.guidedState[key] = nextStage;
+        if (nextStage >= 1) unlockedHintKeys.add(key);
         persistAll();
         renderUnitView();
         renderProgressStrip();
@@ -1303,6 +1619,8 @@
       btn.onclick = () => {
         const key = btn.getAttribute("data-reveal-reset");
         delete state.guidedState[key];
+        unlockedHintKeys.delete(key);
+        delete hintLockRemaining[key];
         persistAll();
         renderUnitView();
         renderProgressStrip();
@@ -1521,6 +1839,46 @@
     if (modal) modal.hidden = true;
   }
 
+  // Feature 3: Floating current-unit formula sheet (NEVER leaves exercise or clears notebook!)
+  function openUnitFormulaSheet(mod) {
+    const targetMod = mod || MODULES.find((m) => m.id === state.activeModuleId);
+    const modal = document.getElementById("unit-formula-modal");
+    const titleEl = document.getElementById("uf-title");
+    const bodyEl = document.getElementById("uf-body");
+    if (!targetMod || !modal || !bodyEl) return;
+
+    if (titleEl) {
+      titleEl.textContent = `قوانين الوحدة: ${targetMod.title}`;
+    }
+
+    const rules = Array.isArray(targetMod.rules) ? targetMod.rules : [];
+    bodyEl.innerHTML = rules.length
+      ? rules
+          .map(
+            (r, ri) => `
+              <div class="uf-rule-item">
+                <div class="uf-rule-head">
+                  <span class="uf-rule-num" aria-hidden="true">${ri + 1}</span>
+                  <strong>${TEX.escapeHtml(r.label)}</strong>
+                </div>
+                ${r.formula ? TEX.renderBlock(r.formula) : ""}
+                ${r.note ? `<p class="uf-rule-note">${TEX.renderInlineText(r.note)}</p>` : ""}
+              </div>`
+          )
+          .join("")
+      : `<div class="empty-state">لا توجد قوانين مضافة لهذه الوحدة بعد.</div>`;
+
+    modal.hidden = false;
+    if (TEX && typeof TEX.fitAllDisplays === "function") {
+      requestAnimationFrame(() => TEX.fitAllDisplays(bodyEl));
+    }
+  }
+
+  function closeUnitFormulaSheet() {
+    const modal = document.getElementById("unit-formula-modal");
+    if (modal) modal.hidden = true;
+  }
+
   function openCheatsheet() {
     stopAudioNow();
     state.csOpen = true;
@@ -1686,6 +2044,20 @@
     };
 
     document.addEventListener("click", (e) => {
+      // Feature 1: Delegated "(؟)" "ليش عملنا هيك؟" step reason toggle (zero re-render!)
+      const whyBtn = e.target && e.target.closest ? e.target.closest("[data-why-toggle]") : null;
+      if (whyBtn) {
+        e.stopPropagation();
+        const targetId = whyBtn.getAttribute("data-why-toggle");
+        const noteEl = targetId ? document.getElementById(targetId) : null;
+        if (noteEl) {
+          const willShow = noteEl.hidden;
+          noteEl.hidden = !willShow;
+          whyBtn.setAttribute("aria-expanded", String(willShow));
+          whyBtn.classList.toggle("is-open", willShow);
+        }
+        return;
+      }
       const expandBtn = e.target && e.target.closest ? e.target.closest("[data-math-expand]") : null;
       if (expandBtn) {
         e.stopPropagation();
@@ -1721,12 +2093,20 @@
       if (e.target.id === "rule-check-modal") closeRuleCheckModal();
     });
 
+    document.getElementById("uf-close-btn")?.addEventListener("click", closeUnitFormulaSheet);
+    document.getElementById("uf-done-btn")?.addEventListener("click", closeUnitFormulaSheet);
+    document.getElementById("unit-formula-modal")?.addEventListener("click", (e) => {
+      if (e.target.id === "unit-formula-modal") closeUnitFormulaSheet();
+    });
+
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        const uf = document.getElementById("unit-formula-modal");
         const rc = document.getElementById("rule-check-modal");
         const mz = document.getElementById("formula-zoom-modal");
         const gm = document.getElementById("generic-modal");
-        if (rc && !rc.hidden) closeRuleCheckModal();
+        if (uf && !uf.hidden) closeUnitFormulaSheet();
+        else if (rc && !rc.hidden) closeRuleCheckModal();
         else if (mz && !mz.hidden) closeFormulaZoom();
         else if (gm && !gm.hidden) { stopAudioNow(); PHASE2.closeModal(); }
         else if (state.reviewOpen) closeReviewDrawer();

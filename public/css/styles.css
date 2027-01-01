@@ -43,6 +43,11 @@
   --success-soft: #F0FDF4;
   --success-border: rgba(21, 128, 61, 0.25);
 
+  /* Info / In-Progress Strength — Calm Sky Blue (Zero Purple) */
+  --info: #0369A1;
+  --info-soft: rgba(3, 105, 161, 0.10);
+  --info-border: rgba(3, 105, 161, 0.28);
+
   /* Navy Neutral */
   --navy: #0E2338;
   --navy-soft: rgba(14, 35, 56, 0.06);
@@ -88,6 +93,11 @@ html.dark {
   --success: #4ADE80;
   --success-soft: rgba(21, 128, 61, 0.18);
   --success-border: rgba(74, 222, 128, 0.35);
+
+  /* Info / In-Progress Strength */
+  --info: #38BDF8;
+  --info-soft: rgba(56, 189, 248, 0.16);
+  --info-border: rgba(56, 189, 248, 0.34);
 
   --navy: #E6EDF5;
   --navy-soft: rgba(226, 237, 245, 0.08);
@@ -3967,6 +3977,626 @@ html.dark .rule-ex-step.is-audio-active .step-num {
   .audio-spotlight-ring,
   .ap-ring-toggle,
   .snb-mount {
+    display: none !important;
+  }
+}
+
+/* =====================================================================
+ * Phase 10: Unified Mechanical Hint Steps ("كيف ننفّذها خطوة بخطوة؟")
+ * ZERO TABLES — ZERO PURPLE — Warm Ivory / Deep Midnight Navy tokens
+ * ===================================================================== */
+
+.hint-disclosure {
+  margin-top: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  background: var(--amber-soft);
+  overflow: hidden;
+}
+
+.hint-disclosure > summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 44px;
+  padding: 8px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--amber-text);
+  user-select: none;
+  transition: background-color 0.14s ease;
+}
+
+.hint-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.hint-disclosure > summary::after {
+  content: "▾";
+  font-size: 0.9rem;
+  transition: transform 0.16s ease;
+}
+
+.hint-disclosure[open] > summary::after {
+  transform: rotate(180deg);
+}
+
+.hint-disclosure > summary:hover {
+  background: rgba(217, 119, 6, 0.10);
+}
+
+.hint-mech-card {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.hint-mech-card.is-inside-details {
+  margin: 0;
+  border: 0;
+  border-top: 1px dashed rgba(217, 119, 6, 0.35);
+  border-radius: 0;
+  padding: 12px 13px;
+  background: transparent;
+}
+
+.hint-mech-summary {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.hint-mech-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid rgba(217, 119, 6, 0.28);
+}
+
+.hint-mech-sub-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--amber-text);
+}
+
+.hint-mech-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.hint-mech-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.86rem;
+  line-height: 1.65;
+  color: var(--text);
+}
+
+.hint-step-badge {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  margin-top: 2px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--amber);
+  color: #FFFFFF;
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
+.hint-step-text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hint-step-arrow {
+  flex: 0 0 auto;
+  color: var(--amber-text);
+  font-weight: 800;
+  font-size: 0.88rem;
+  opacity: 0.7;
+  margin-top: 2px;
+}
+
+@media print {
+  .hint-disclosure {
+    display: none !important;
+  }
+}
+
+/* =====================================================================
+ * Phase 11: Six Interactive Study Enhancements
+ * 1) "(؟)" Step Reason Toggle  2) Spot-the-Error Cards
+ * 3) Floating Unit Formula Sheet  4) Understanding Strength Indicator
+ * 5) 10s Challenge Hint Lock      (6 is JS input normalization)
+ * ZERO TABLES — ZERO PURPLE — Warm Ivory / Deep Midnight Navy
+ * ===================================================================== */
+
+/* 1) "(؟)" — ليش عملنا هيك؟ */
+.hint-step-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.hint-step-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+}
+
+.step-head-why {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.why-step-btn {
+  flex: 0 0 auto;
+  min-width: 34px;
+  min-height: 28px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent-text);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  line-height: 1.2;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+}
+
+.why-step-btn:hover,
+.why-step-btn.is-open {
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+.why-step-note {
+  margin-top: 4px;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  border-inline-start: 3px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 0.82rem;
+  line-height: 1.55;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.why-step-note[hidden] {
+  display: none !important;
+}
+
+.why-step-label {
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: var(--accent-text);
+}
+
+/* 2) "اكتشف الخطأ في الحل" Cards */
+.spot-errors-section {
+  margin-top: 6px;
+}
+
+.spot-intro {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+}
+
+.spot-errors-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.spot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-inline-start: 4px solid var(--error);
+  box-shadow: var(--shadow-sm);
+}
+
+.spot-card.is-solved {
+  border-inline-start-color: var(--success);
+  background: linear-gradient(135deg, var(--success-soft) 0%, var(--surface) 40%);
+}
+
+.spot-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.spot-card-title {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.spot-prompt {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.spot-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.spot-line-btn {
+  width: 100%;
+  min-height: 46px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.9rem;
+  text-align: right;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, transform 0.12s ease;
+}
+
+.spot-line-btn:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.spot-line-btn.is-wrong-pick {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+  color: var(--amber-text);
+}
+
+.spot-line-btn.is-found {
+  border-color: var(--error);
+  background: var(--error-soft);
+  box-shadow: 0 0 0 2px var(--error-border);
+}
+
+.spot-line-num {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.spot-line-btn.is-found .spot-line-num {
+  background: var(--error);
+  border-color: var(--error);
+  color: #FFFFFF;
+}
+
+.spot-line-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.55;
+}
+
+.spot-correction {
+  margin-top: 6px;
+}
+
+/* 3) Floating "ورقة القوانين السريعة" FAB & Modal */
+.unit-formula-fab {
+  position: fixed;
+  inset-inline-start: 16px;
+  bottom: 84px;
+  z-index: 65;
+  min-height: 46px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--accent);
+  background: var(--surface);
+  color: var(--accent-text);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.unit-formula-fab.is-emphasized {
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+.unit-formula-fab:hover {
+  transform: translateY(-2px);
+}
+
+@media (max-width: 520px) {
+  .unit-formula-fab {
+    inset-inline-start: 12px;
+    bottom: 80px;
+    padding: 8px 12px;
+  }
+  .uf-fab-label {
+    font-size: 0.78rem;
+  }
+}
+
+.unit-formula-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(11, 18, 32, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.unit-formula-backdrop[hidden] {
+  display: none !important;
+}
+
+.unit-formula-card {
+  width: min(560px, 100%);
+  max-height: 82vh;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.unit-formula-head {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.unit-formula-kicker {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.unit-formula-title {
+  margin: 2px 0 0;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.unit-formula-body {
+  padding: 14px 16px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.uf-rule-item {
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.uf-rule-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.uf-rule-num {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.uf-rule-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.unit-formula-foot {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.unit-formula-note {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+/* 4) Home "قوة الفهم" Colored Indicator under Unit Title */
+.unit-strength-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  margin-top: -4px;
+}
+
+.unit-strength-dot {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--border-strong);
+}
+
+.unit-strength-label {
+  flex: 0 0 auto;
+  color: var(--text-muted);
+}
+
+.unit-strength-mini-track {
+  flex: 1 1 auto;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  overflow: hidden;
+  max-width: 96px;
+}
+
+.unit-strength-mini-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--border-strong);
+  transition: width 0.3s ease;
+}
+
+.unit-strength-row.is-weak .unit-strength-dot,
+.unit-strength-row.is-weak .unit-strength-mini-fill {
+  background: #DC2626;
+}
+.unit-strength-row.is-weak .unit-strength-label {
+  color: var(--error);
+}
+
+.unit-strength-row.is-learning .unit-strength-dot,
+.unit-strength-row.is-learning .unit-strength-mini-fill {
+  background: var(--info);
+}
+.unit-strength-row.is-learning .unit-strength-label {
+  color: var(--info);
+}
+
+.unit-strength-row.is-mastered .unit-strength-dot,
+.unit-strength-row.is-mastered .unit-strength-mini-fill {
+  background: var(--success);
+}
+.unit-strength-row.is-mastered .unit-strength-label {
+  color: var(--success);
+}
+
+/* 5) "تحدي بدون تلميحات" 10s Lock Banner & Badges */
+.ex-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pill.is-info-soft {
+  background: var(--info-soft);
+  color: var(--info);
+  border: 1px solid var(--info-border);
+}
+
+.exercise-item.is-challenge-ex {
+  border-inline-start: 4px solid var(--info);
+}
+
+.hint-lock-banner {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--info-border);
+  background: var(--info-soft);
+  color: var(--text);
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.hint-lock-banner[hidden] {
+  display: none !important;
+}
+
+.hint-lock-icon {
+  flex: 0 0 auto;
+  font-size: 1rem;
+}
+
+.btn.is-hint-locked,
+.btn.is-hint-locked:disabled {
+  opacity: 0.62;
+  cursor: not-allowed;
+}
+
+@media print {
+  .unit-formula-fab,
+  .unit-formula-backdrop,
+  .why-step-btn,
+  .hint-lock-banner {
     display: none !important;
   }
 }

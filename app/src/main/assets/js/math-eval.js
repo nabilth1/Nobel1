@@ -7,8 +7,33 @@
  * and strict DEG vs RAD angle handling.
  */
 (function () {
+  const ARABIC_DIGIT_MAP = {
+    "٠": "0", "١": "1", "٢": "2", "٣": "3", "٤": "4",
+    "٥": "5", "٦": "6", "٧": "7", "٨": "8", "٩": "9",
+    "۰": "0", "۱": "1", "۲": "2", "۳": "3", "۴": "4",
+    "۵": "5", "۶": "6", "۷": "7", "۸": "8", "۹": "9"
+  };
+
+  function normalizeArabicInput(raw) {
+    return String(raw == null ? "" : raw)
+      // Remove invisible BiDi/zero-width markers often inserted by mobile keyboards
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/g, "")
+      // Convert Eastern Arabic (٠-٩) & Persian (۰-۹) digits to Western (0-9)
+      .replace(/[٠-٩۰-۹]/g, (d) => ARABIC_DIGIT_MAP[d] || d)
+      // Convert Arabic decimal/thousands marks
+      .replace(/(\d)٬(\d)/g, "$1$2")
+      .replace(/٫/g, ".")
+      // Unify minus, multiplication, division signs across mobile keyboards
+      .replace(/[−–—﹘﹣]/g, "-")
+      .replace(/[×·∗∙]/g, "*")
+      .replace(/[÷⁄∕]/g, "/")
+      // Collapse extra whitespace
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
   function normalizeInput(raw) {
-    let s = String(raw == null ? "" : raw).trim();
+    let s = normalizeArabicInput(raw);
     if (!s) return "";
 
     // Convert LaTeX commands without breaking braces first
@@ -427,6 +452,7 @@
   }
 
   window.MASAR_EVAL = {
+    normalizeArabicInput,
     normalizeInput,
     safeEval: function (expr, angleMode, xVal) {
       return safeEval(expr, typeof xVal === "number" ? xVal : 0, angleMode || "DEG");

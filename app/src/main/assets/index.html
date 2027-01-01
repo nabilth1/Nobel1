@@ -169,6 +169,24 @@
     </div>
   </div>
 
+  <!-- Floating Current-Unit Formula Sheet Modal ("ورقة القوانين السريعة") -->
+  <div class="unit-formula-backdrop" id="unit-formula-modal" role="dialog" aria-modal="true" aria-label="ورقة القوانين السريعة للوحدة" hidden>
+    <div class="unit-formula-card">
+      <div class="unit-formula-head">
+        <div>
+          <span class="unit-formula-kicker">مرجع سريع — دون مغادرة التمرين</span>
+          <h3 class="unit-formula-title" id="uf-title">قوانين الوحدة</h3>
+        </div>
+        <button type="button" class="hdr-menu-btn" id="uf-close-btn" aria-label="إغلاق ورقة القوانين">✕</button>
+      </div>
+      <div class="unit-formula-body" id="uf-body"></div>
+      <div class="unit-formula-foot">
+        <span class="unit-formula-note">لن يُمسح أي شيء مما كتبته في الدفتر أو المسودة.</span>
+        <button type="button" class="btn btn-primary" id="uf-done-btn">العودة للحل</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Active Exam Warning Dialog -->
   <div class="dialog-backdrop" id="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" hidden>
     <div class="dialog-box">
@@ -193,6 +211,8 @@
   <script defer src="js/math-data.js"></script>
   <script defer src="js/rule-examples-data.js"></script>
   <script defer src="js/rule-checks-data.js"></script>
+  <script defer src="js/hint-steps.js"></script>
+  <script defer src="js/spot-error-data.js"></script>
   <script defer src="js/math-tex.js"></script>
   <script defer src="js/math-eval.js"></script>
   <script defer src="js/audio-player.js"></script>
