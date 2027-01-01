@@ -423,9 +423,234 @@
     return parts.length ? parts : [s];
   }
 
-  function renderBlock(expr) {
+  function describeCueForSpeech(rawExpr) {
+    const t = String(rawExpr || "").trim();
+    if (!t) return "";
+    const exact = {
+      "=": "يساوي",
+      "+": "زائد",
+      "−": "ناقص",
+      "-": "ناقص",
+      "±": "موجب أو سالب",
+      "∓": "سالب أو موجب",
+      "×": "ضرب",
+      "·": "ضرب",
+      "÷": "تقسيم",
+      "⇒": "يؤدي إلى",
+      "⇔": "يكافئ",
+      "≤": "أصغر أو يساوي",
+      "≥": "أكبر أو يساوي",
+      "≠": "لا يساوي",
+      "<": "أصغر من",
+      ">": "أكبر من",
+      "Δ": "المميّز دلتا",
+      "\\Delta": "المميّز دلتا",
+      "∞": "ما لا نهاية",
+      "π": "باي"
+    };
+    if (exact[t]) return exact[t];
+
+    return t
+      .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, (_, a, b) => describeCueForSpeech(a) + " على " + describeCueForSpeech(b))
+      .replace(/\\sqrt\[3\]\{([^}]*)\}/g, (_, a) => "الجذر التكعيبي لـ " + describeCueForSpeech(a))
+      .replace(/\\sqrt\{([^}]*)\}/g, (_, a) => "جذر " + describeCueForSpeech(a))
+      .replace(/√([A-Za-zΔ0-9]+)/g, (_, a) => "جذر " + describeCueForSpeech(a))
+      .replace(/([A-Za-z])_\{1\}/g, "$1 واحد")
+      .replace(/([A-Za-z])_\{2\}/g, "$1 اثنين")
+      .replace(/([A-Za-z])_\{n\}/g, "$1 نون")
+      .replace(/([A-Za-z])_\{([^}]*)\}/g, "$1 عند $2")
+      .replace(/([A-Za-z])_([0-9n])/g, "$1 $2")
+      .replace(/\^\{2\}/g, " تربيع")
+      .replace(/\^2\b/g, " تربيع")
+      .replace(/\^\{3\}/g, " تكعيب")
+      .replace(/\^3\b/g, " تكعيب")
+      .replace(/\^\{([^}]*)\}/g, " أس $1")
+      .replace(/\\Delta|Δ/g, "دلتا")
+      .replace(/\\ln/g, "لوغاريتم طبيعي")
+      .replace(/\\log/g, "لوغاريتم")
+      .replace(/\\sin/g, "جيب")
+      .replace(/\\cos/g, "جيب تمام")
+      .replace(/\\tan/g, "ظل")
+      .replace(/\\det/g, "محدد")
+      .replace(/\\int/g, "تكامل")
+      .replace(/\\lim/g, "نهاية")
+      .replace(/\\sum|Σ/g, "مجموع")
+      .replace(/\\prod|Π/g, "جداء")
+      .replace(/\\partial|∂/g, "مشتق جزئي")
+      .replace(/\\pm|±/g, "موجب أو سالب")
+      .replace(/\\times|×/g, " ضرب ")
+      .replace(/\\div|÷/g, " تقسيم ")
+      .replace(/\\cdot|·/g, " ضرب ")
+      .replace(/\\le|≤/g, " أصغر أو يساوي ")
+      .replace(/\\ge|≥/g, " أكبر أو يساوي ")
+      .replace(/\\ne|≠/g, " لا يساوي ")
+      .replace(/\\in|∈/g, " ينتمي إلى ")
+      .replace(/\\cup|∪/g, " اتحاد ")
+      .replace(/\\cap|∩/g, " تقاطع ")
+      .replace(/\\varnothing|∅/g, "المجموعة الخالية")
+      .replace(/\\infty|∞/g, "ما لا نهاية")
+      .replace(/\\pi|π/g, "باي")
+      .replace(/\\text\{([^}]*)\}/g, "$1")
+      .replace(/\\mathbb\{([A-Z])\}/g, "$1")
+      .replace(/−/g, " ناقص ")
+      .replace(/=/g, " يساوي ")
+      .replace(/[\\{}]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  // Splits a formula segment into targetable mathematical terms & operators while keeping braces/parens intact
+  function splitTopLevelCueTokens(expr) {
+    const s = String(expr || "").trim();
+    if (!s) return [];
+    if (s.includes("\\begin{") || s.includes("\\sum_") || s.includes("\\prod_") || s.includes("\\lim_") || s.includes("\\int_")) {
+      return [s];
+    }
+    const tokens = [];
+    let buf = "";
+    let braceDepth = 0;
+    let parenDepth = 0;
+    let bracketDepth = 0;
+
+    const flush = () => {
+      const t = buf.trim();
+      if (t) tokens.push(t);
+      buf = "";
+    };
+
+    const twoCharOps = ["⇒", "⇔", "≤", "≥", "≠", "→", "±", "∓"];
+    const oneCharOps = ["=", "+", "−", "×", "÷", "<", ">"];
+
+    let i = 0;
+    while (i < s.length) {
+      const ch = s[i];
+      if (ch === "{") { braceDepth++; buf += ch; i++; continue; }
+      if (ch === "}") { braceDepth = Math.max(0, braceDepth - 1); buf += ch; i++; continue; }
+      if (ch === "(") { parenDepth++; buf += ch; i++; continue; }
+      if (ch === ")") { parenDepth = Math.max(0, parenDepth - 1); buf += ch; i++; continue; }
+      if (ch === "[") { bracketDepth++; buf += ch; i++; continue; }
+      if (ch === "]") { bracketDepth = Math.max(0, bracketDepth - 1); buf += ch; i++; continue; }
+
+      if (braceDepth === 0 && parenDepth === 0 && bracketDepth === 0) {
+        if (twoCharOps.includes(ch)) {
+          flush();
+          tokens.push(ch);
+          i++;
+          continue;
+        }
+        if (oneCharOps.includes(ch)) {
+          // Keep unary leading minus attached to the term following it (e.g. -b)
+          const isUnaryMinus = (ch === "−" || ch === "-") && buf.trim() === "" && (tokens.length === 0 || ["=", "+", "−", "-", "±", "×", "÷", "⇒", "⇔"].includes(tokens[tokens.length - 1]));
+          if (isUnaryMinus) {
+            buf += ch;
+            i++;
+            continue;
+          }
+          flush();
+          tokens.push(ch);
+          i++;
+          continue;
+        }
+        // Handle ASCII '-' as binary operator only when preceded by content
+        if (ch === "-" && buf.trim() !== "") {
+          flush();
+          tokens.push("−");
+          i++;
+          continue;
+        }
+        // Handle LaTeX operator commands separated by spaces
+        if (ch === "\\") {
+          const opMatch = s.slice(i).match(/^\\(pm|mp|times|div|le|ge|ne|Rightarrow|Leftrightarrow|to|cup|cap)\b/);
+          if (opMatch) {
+            flush();
+            tokens.push(opMatch[0]);
+            i += opMatch[0].length;
+            continue;
+          }
+        }
+      }
+      buf += ch;
+      i++;
+    }
+    flush();
+    return tokens.length ? tokens : [s];
+  }
+
+  function renderCueablePart(expr, cuePrefix, cuesOut) {
+    const clean = String(expr || "").trim();
+    if (!clean) return "";
+
+    const rawTokens = splitTopLevelCueTokens(clean);
+    const out = [];
+
+    for (let i = 0; i < rawTokens.length; i++) {
+      const tok = rawTokens[i];
+      // Check if token is a pure single top-level \frac{NUM}{DEN} -> make numerator & denominator separately cueable!
+      if (tok.startsWith("\\frac{")) {
+        const num = readBracedGroup(tok, 5);
+        if (num && tok[num.endIdx] === "{") {
+          const den = readBracedGroup(tok, num.endIdx);
+          if (den && den.endIdx === tok.length) {
+            const numHtml = renderCueablePart(num.content, cuePrefix, cuesOut);
+            const denHtml = renderCueablePart(den.content, cuePrefix, cuesOut);
+            out.push(
+              '<span class="cue-frac">' +
+                '<span class="cue-frac-num">' + numHtml + "</span>" +
+                '<span class="cue-frac-bar" aria-hidden="true"></span>' +
+                '<span class="cue-frac-den">' + denHtml + "</span>" +
+              "</span>"
+            );
+            continue;
+          }
+        }
+      }
+
+      const cueIdx = cuesOut.length;
+      const cueId = cuePrefix + "-c" + cueIdx;
+      const isOp = ["=", "+", "−", "-", "±", "∓", "×", "÷", "⇒", "⇔", "≤", "≥", "≠", "<", ">", "\\pm", "\\mp", "\\times", "\\div", "\\le", "\\ge", "\\ne"].includes(tok);
+      const label = describeCueForSpeech(tok) || tok;
+
+      // Operators stay inline visually and don't clutter clickable cue list unless alone
+      if (isOp && rawTokens.length > 2) {
+        out.push('<span class="math-cue-op">' + renderLatexString(tok, false) + "</span>");
+        continue;
+      }
+
+      cuesOut.push({
+        cueId,
+        expr: tok,
+        label,
+        text: label
+      });
+      out.push(
+        '<span class="math-cue-token" data-cue="' + escapeHtml(cueId) +
+          '" data-cue-expr="' + escapeHtml(tok) +
+          '" data-cue-label="' + escapeHtml(label) +
+          '" role="button" tabindex="0" title="انقر لشرح: ' + escapeHtml(label) + '">' +
+          renderLatexString(tok, false) +
+        "</span>"
+      );
+    }
+
+    return out.join("");
+  }
+
+  function renderCueableFormula(expr, cuePrefix) {
+    const clean = String(expr == null ? "" : expr).trim();
+    if (!clean) return { html: "", cues: [] };
+    const prefix = String(cuePrefix || "f");
+    const parts = splitCompoundFormula(clean);
+    const cues = [];
+    const segsHtml = parts
+      .map((p) => '<span class="math-seg math-cue-seg"><bdi dir="ltr">' + renderCueablePart(p, prefix, cues) + "</bdi></span>")
+      .join("");
+    return { html: segsHtml, cues };
+  }
+
+  function renderBlock(expr, opts) {
     const clean = String(expr == null ? "" : expr).trim();
     if (!clean) return "";
+    const options = opts || {};
     const parts = splitCompoundFormula(clean);
     const hasArabicWords = /[\u0600-\u06FF]{2,}/.test(clean) && !/\\(frac|sqrt|cbrt|abs|sum|prod|lim|int|begin|ln|log|sin|cos|tan|det|text)/.test(clean);
     const mixedCls = hasArabicWords ? " math-display-mixed" : "";
@@ -434,13 +659,27 @@
       escapeHtml(clean) +
       '" aria-label="توسيع المعادلة" title="توسيع المعادلة">⤢</button>';
 
+    if (options.cuePrefix && !clean.includes("\\begin{")) {
+      const cueRes = renderCueableFormula(clean, options.cuePrefix);
+      const wrapCls = parts.length > 1 ? " math-display-wrap" : "";
+      if (options.returnCues) {
+        return {
+          html: '<div class="math-display math-display-cueable' + wrapCls + mixedCls + '" dir="ltr" data-cue-prefix="' + escapeHtml(options.cuePrefix) + '">' + expandBtn + cueRes.html + "</div>",
+          cues: cueRes.cues
+        };
+      }
+      return '<div class="math-display math-display-cueable' + wrapCls + mixedCls + '" dir="ltr" data-cue-prefix="' + escapeHtml(options.cuePrefix) + '">' + expandBtn + cueRes.html + "</div>";
+    }
+
     if (parts.length > 1) {
       const segsHtml = parts
         .map((p) => '<span class="math-seg"><bdi dir="ltr">' + renderLatexString(p, true) + "</bdi></span>")
         .join("");
-      return '<div class="math-display math-display-wrap' + mixedCls + '" dir="ltr">' + expandBtn + segsHtml + "</div>";
+      const html = '<div class="math-display math-display-wrap' + mixedCls + '" dir="ltr">' + expandBtn + segsHtml + "</div>";
+      return options.returnCues ? { html, cues: [] } : html;
     }
-    return '<div class="math-display' + mixedCls + '" dir="ltr">' + expandBtn + '<span class="math-seg"><bdi dir="ltr">' + renderLatexString(clean, true) + "</bdi></span></div>";
+    const html = '<div class="math-display' + mixedCls + '" dir="ltr">' + expandBtn + '<span class="math-seg"><bdi dir="ltr">' + renderLatexString(clean, true) + "</bdi></span></div>";
+    return options.returnCues ? { html, cues: [] } : html;
   }
 
   function renderZoomHtml(expr) {
@@ -540,6 +779,9 @@
     parseMathTokens,
     isBalancedBraces,
     splitCompoundFormula,
+    describeCueForSpeech,
+    splitTopLevelCueTokens,
+    renderCueableFormula,
     renderBlock,
     renderZoomHtml,
     fitAllDisplays,

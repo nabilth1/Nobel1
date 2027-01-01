@@ -25,6 +25,8 @@
     stageExams: "masar_stage_exams",
     errorReports: "masar_error_reports",
     audioSpeed: "masar_audio_speed",
+    spotlightEnabled: "masar_spotlight_enabled",
+    notebooks: "masar_solution_notebooks",
     schemaVersion: "masar_schema_version"
   });
 
@@ -121,7 +123,9 @@
       devExamUnlock: false,
       stageExams: {},
       errorReports: [],
-      audioSpeed: 1
+      audioSpeed: 1,
+      spotlightEnabled: true,
+      notebooks: {}
     };
   }
 
@@ -148,8 +152,14 @@
       errorReports: Array.isArray(safeReadJson(KEYS.errorReports, []))
         ? safeReadJson(KEYS.errorReports, [])
         : [],
-      audioSpeed: sanitizeAudioSpeed(localStorage.getItem(KEYS.audioSpeed))
+      audioSpeed: sanitizeAudioSpeed(localStorage.getItem(KEYS.audioSpeed)),
+      spotlightEnabled: localStorage.getItem(KEYS.spotlightEnabled) !== "0",
+      notebooks: safeReadJson(KEYS.notebooks, {})
     };
+
+    if (!state.notebooks || typeof state.notebooks !== "object" || Array.isArray(state.notebooks)) {
+      state.notebooks = {};
+    }
 
     if (!state.guidedState || typeof state.guidedState !== "object" || Array.isArray(state.guidedState)) {
       state.guidedState = {};
@@ -208,6 +218,8 @@
     if ("stageExams" in s) safeWrite(KEYS.stageExams, s.stageExams || {});
     if ("errorReports" in s) safeWrite(KEYS.errorReports, Array.isArray(s.errorReports) ? s.errorReports : []);
     if ("audioSpeed" in s) safeWrite(KEYS.audioSpeed, String(sanitizeAudioSpeed(s.audioSpeed)));
+    if ("spotlightEnabled" in s) safeWrite(KEYS.spotlightEnabled, s.spotlightEnabled ? "1" : "0");
+    if ("notebooks" in s) safeWrite(KEYS.notebooks, s.notebooks && typeof s.notebooks === "object" ? s.notebooks : {});
     safeWrite(KEYS.schemaVersion, String(SCHEMA_VERSION));
     return true;
   }
@@ -267,7 +279,9 @@
       devExamUnlock: typeof payload.devExamUnlock === "boolean" ? payload.devExamUnlock : undefined,
       stageExams: payload.stageExams && typeof payload.stageExams === "object" && !Array.isArray(payload.stageExams) ? payload.stageExams : {},
       errorReports: Array.isArray(payload.errorReports) ? payload.errorReports : [],
-      audioSpeed: payload.audioSpeed != null ? sanitizeAudioSpeed(payload.audioSpeed) : undefined
+      audioSpeed: payload.audioSpeed != null ? sanitizeAudioSpeed(payload.audioSpeed) : undefined,
+      spotlightEnabled: typeof payload.spotlightEnabled === "boolean" ? payload.spotlightEnabled : undefined,
+      notebooks: payload.notebooks && typeof payload.notebooks === "object" && !Array.isArray(payload.notebooks) ? payload.notebooks : {}
     };
     return { ok: true, data: clean, exportedAt: raw.exportedAt || null, fileVer };
   }
@@ -284,7 +298,9 @@
         ...incoming,
         dark: incoming.dark !== undefined ? incoming.dark : current.dark,
         fontSize: incoming.fontSize !== undefined ? incoming.fontSize : current.fontSize,
-        audioSpeed: incoming.audioSpeed !== undefined ? incoming.audioSpeed : current.audioSpeed
+        audioSpeed: incoming.audioSpeed !== undefined ? incoming.audioSpeed : current.audioSpeed,
+        spotlightEnabled: incoming.spotlightEnabled !== undefined ? incoming.spotlightEnabled : current.spotlightEnabled,
+        notebooks: incoming.notebooks || {}
       };
       saveState(merged);
       return { ok: true, mode: "replace", state: merged };
@@ -334,6 +350,15 @@
       }
     });
 
+    const mergedNotebooks = { ...(current.notebooks || {}) };
+    Object.keys(incoming.notebooks || {}).forEach((k) => {
+      const cur = mergedNotebooks[k];
+      const inc = incoming.notebooks[k];
+      if (!cur || Number((inc && inc.updatedAt) || 0) >= Number((cur && cur.updatedAt) || 0)) {
+        mergedNotebooks[k] = inc;
+      }
+    });
+
     const merged = {
       schemaVersion: SCHEMA_VERSION,
       dark: incoming.dark !== undefined ? incoming.dark : current.dark,
@@ -350,7 +375,9 @@
       devExamUnlock: incoming.devExamUnlock !== undefined ? incoming.devExamUnlock : current.devExamUnlock,
       stageExams: mergedStageExams,
       errorReports: mergedReports,
-      audioSpeed: incoming.audioSpeed !== undefined ? incoming.audioSpeed : current.audioSpeed
+      audioSpeed: incoming.audioSpeed !== undefined ? incoming.audioSpeed : current.audioSpeed,
+      spotlightEnabled: incoming.spotlightEnabled !== undefined ? incoming.spotlightEnabled : current.spotlightEnabled,
+      notebooks: mergedNotebooks
     };
     saveState(merged);
     return { ok: true, mode: "merge", state: merged };

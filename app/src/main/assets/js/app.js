@@ -7,6 +7,7 @@
   const AUDIO = window.MASAR_AUDIO;
   const VISUALS = window.MASAR_VISUAL_AIDS;
   const SMART = window.MASAR_SMART_INPUT;
+  const NOTEBOOK = window.MASAR_NOTEBOOK;
   const STORAGE = window.MASAR_STORAGE;
   const PHASE2 = window.MASAR_PHASE2;
   const CONFIG = window.MASAR_CONFIG || { IS_BETA: false, SUPPORT_EMAIL: "", ENABLE_PHOTO_GRADING: false };
@@ -66,6 +67,9 @@
   let state = hydrateState();
   let activeScratchpad = null;
   let activeKeypad = null;
+  let activeCueMap = {}; // cueId -> { cueId, expr, label, text, audioUrl?, time? }
+  let activeRuleCues = {}; // ri -> cues[]
+  let activeExStepCues = {}; // "ri:ei:si" -> cues[]
   let toastTimer = null;
 
   function persistAll() {
@@ -600,26 +604,55 @@
     return Array.isArray(list) ? list : [];
   }
 
-  // STEP 1 — أولاً: التأسيس (Rules + 2 Worked Examples per Rule + Synced Audio + Red Active-Step Circle!)
+  // STEP 1 — أولاً: التأسيس (Rules + Cue-Tokenized Formulas + 2 Worked Examples + Solution Notebook!)
   function renderFoundationStep(mod) {
+    activeCueMap = {};
+    activeRuleCues = {};
+    activeExStepCues = {};
+    const registerCues = (cues, audioUrl) => {
+      const list = cues || [];
+      list.forEach((c, idx) => {
+        const next = list[idx + 1];
+        const endTime = c.endTime != null
+          ? Number(c.endTime)
+          : (next && next.time != null && Number.isFinite(Number(next.time)) ? Number(next.time) : null);
+        activeCueMap[c.cueId] = { ...c, audioUrl: audioUrl || "", endTime };
+      });
+    };
+
     const prereq = mod.prerequisiteId ? MODULES.find((m) => m.id === mod.prerequisiteId) : null;
     const rulesHtml = (mod.rules || [])
       .map((r, ri) => {
         const ruleStepId = `m${mod.id}-r${ri}-rule`;
         const examples = getRuleExamples(mod.id, ri);
+        const ruleRendered = TEX.renderBlock(r.formula, { cuePrefix: `m${mod.id}-r${ri}`, returnCues: true });
+        const ruleFormulaHtml = typeof ruleRendered === "object" ? ruleRendered.html : ruleRendered;
+        const ruleCues = Array.isArray(r.cues) && r.cues.length
+          ? r.cues
+          : (typeof ruleRendered === "object" ? ruleRendered.cues : []);
+        activeRuleCues[ri] = ruleCues;
+        registerCues(ruleCues, r.audioUrl || "");
 
         const examplesHtml = examples
           .map((ex, ei) => {
             const exStepsHtml = (ex.steps || [])
               .map((stp, si) => {
                 const stpId = `m${mod.id}-r${ri}-ex${ei}-s${si}`;
+                let stpFormulaHtml = "";
+                if (stp.formula) {
+                  const stpRendered = TEX.renderBlock(stp.formula, { cuePrefix: stpId, returnCues: true });
+                  stpFormulaHtml = typeof stpRendered === "object" ? stpRendered.html : stpRendered;
+                  const sCues = typeof stpRendered === "object" ? stpRendered.cues : [];
+                  activeExStepCues[`${ri}:${ei}:${si}`] = sCues;
+                  registerCues(sCues, ex.audioUrl || "");
+                }
                 return `
                   <div class="rule-ex-step" data-step-id="${stpId}">
                     <span class="step-num" aria-hidden="true">${si + 1}</span>
                     <div class="step-body">
                       <strong>${TEX.escapeHtml(stp.title)}</strong>
                       <p class="rule-note">${TEX.renderInlineText(stp.text)}</p>
-                      ${stp.formula ? TEX.renderBlock(stp.formula) : ""}
+                      ${stpFormulaHtml}
                     </div>
                   </div>`;
               })
@@ -633,6 +666,7 @@
                 </div>
                 <div class="rule-ex-steps">${exStepsHtml}</div>
                 <div class="audio-mount rule-ex-audio" data-audio-ex="${ri}:${ei}"></div>
+                <div class="snb-mount" data-snb-ex="${ri}:${ei}"></div>
               </article>`;
           })
           .join("");
@@ -656,7 +690,7 @@
             <span class="rule-step-dot" aria-hidden="true">${ri + 1}</span>
             <div class="rule-label">${TEX.escapeHtml(r.label)}</div>
           </div>
-          ${TEX.renderBlock(r.formula)}
+          ${ruleFormulaHtml}
           ${r.note ? `<p class="rule-note">${TEX.renderInlineText(r.note)}</p>` : ""}
           <div class="audio-mount" data-audio-rule-idx="${ri}"></div>
           ${examples.length ? `<div class="audio-mount full-seq-mount" data-audio-full-idx="${ri}"></div>` : ""}
@@ -885,6 +919,7 @@
               }
               ${stage > 0 ? `<button type="button" class="btn btn-outline" data-reveal-reset="${key}">إعادة التمرين</button>` : ""}
             </div>
+            <div class="snb-mount" data-snb-tr="${idx}"></div>
           </article>
         `;
       })
@@ -1102,7 +1137,7 @@
 
     // Mount Audio Players under EVERY rule + BOTH worked examples + Integrated Sequential Player
     if (state.activeStep === "explain") {
-      // 1. Rule-only audio player
+      // 1. Rule-only audio player (with cue-level formula spotlight!)
       overlay.querySelectorAll("[data-audio-rule-idx]").forEach((el) => {
         const ri = Number(el.getAttribute("data-audio-rule-idx"));
         const rule = (mod.rules || [])[ri];
@@ -1111,6 +1146,7 @@
             stepId: `m${mod.id}-r${ri}-rule`,
             audioUrl: rule.audioUrl || "",
             stepTimestamps: rule.stepTimestamps || [],
+            cues: activeRuleCues[ri] || [],
             text: rule.audioScript || `${rule.label}. ${rule.note || ""}`,
             title: "شرح صوتي للقاعدة",
             playLabel: "تشغيل القاعدة",
@@ -1120,7 +1156,7 @@
         }
       });
 
-      // 2. Per-example independent audio player (exact stepTimestamps when provided + red circle!)
+      // 2. Per-example independent audio player (exact stepTimestamps + cue tokens + moving red ring!)
       overlay.querySelectorAll("[data-audio-ex]").forEach((el) => {
         const parts = String(el.getAttribute("data-audio-ex") || "").split(":");
         const ri = Number(parts[0]);
@@ -1130,7 +1166,8 @@
           const subSteps = (ex.steps || []).map((stp, si) => ({
             stepId: `m${mod.id}-r${ri}-ex${ei}-s${si}`,
             text: stp.spoken || `${stp.title}. ${stp.text}`,
-            label: `مثال ${ei + 1} · خطوة ${si + 1}`
+            label: `مثال ${ei + 1} · خطوة ${si + 1}`,
+            cues: activeExStepCues[`${ri}:${ei}:${si}`] || []
           }));
           AUDIO.mount(el, {
             segments: [{
@@ -1160,6 +1197,7 @@
               stepId: `m${mod.id}-r${ri}-rule`,
               audioUrl: rule.audioUrl || "",
               stepTimestamps: rule.stepTimestamps || [],
+              cues: activeRuleCues[ri] || [],
               text: rule.audioScript || `${rule.label}. ${rule.note || ""}`,
               label: "القاعدة"
             }
@@ -1168,7 +1206,8 @@
             const subSteps = (ex.steps || []).map((stp, si) => ({
               stepId: `m${mod.id}-r${ri}-ex${ei}-s${si}`,
               text: (si === 0 ? `${ex.title}. ${ex.prompt}. ` : "") + (stp.spoken || `${stp.title}. ${stp.text}`),
-              label: `مثال ${ei + 1} · خطوة ${si + 1}`
+              label: `مثال ${ei + 1} · خطوة ${si + 1}`,
+              cues: activeExStepCues[`${ri}:${ei}:${si}`] || []
             }));
             segments.push({
               stepId: subSteps[0] ? subSteps[0].stepId : "",
@@ -1189,6 +1228,25 @@
         }
       });
 
+      // 4. Mount Step-by-Step Solution Notebooks under every worked example
+      if (NOTEBOOK && typeof NOTEBOOK.mount === "function") {
+        overlay.querySelectorAll("[data-snb-ex]").forEach((el) => {
+          const parts = String(el.getAttribute("data-snb-ex") || "").split(":");
+          const ri = Number(parts[0]);
+          const ei = Number(parts[1]);
+          const ex = getRuleExamples(mod.id, ri)[ei];
+          if (ex) {
+            NOTEBOOK.mount(el, {
+              key: `m${mod.id}:ex:${ri}:${ei}`,
+              title: "دفتر الحل خطوة بخطوة",
+              stepHints: (ex.steps || []).map((s) => s.title || ""),
+              stepFormulas: (ex.steps || []).map((s) => s.formula || ""),
+              generalHint: ex.prompt || ""
+            });
+          }
+        });
+      }
+
       overlay.querySelectorAll("[data-va-mount]").forEach((el) => {
         const vid = el.getAttribute("data-va-mount");
         const cfg = (mod.visualAidConfig && mod.visualAidConfig[vid]) || {};
@@ -1201,6 +1259,27 @@
           const parts = key.split(":");
           openRuleCheckModal(Number(parts[0]), Number(parts[1]));
         };
+      });
+    }
+
+    // Mount Step-by-Step Solution Notebooks under every Training Exercise (hint-only, NEVER leaks finalAnswer!)
+    if (state.activeStep === "train" && NOTEBOOK && typeof NOTEBOOK.mount === "function") {
+      overlay.querySelectorAll("[data-snb-tr]").forEach((el) => {
+        const idx = Number(el.getAttribute("data-snb-tr"));
+        const ex = (mod.guidedExercises || [])[idx];
+        if (ex) {
+          NOTEBOOK.mount(el, {
+            key: `m${mod.id}:tr:${idx}`,
+            title: "دفتر الحل خطوة بخطوة",
+            stepHints: [
+              ex.hint || "",
+              (ex.step1 && ex.step1.title) || ex.hint || "",
+              (ex.step2 && ex.step2.title) || ex.hint || ""
+            ],
+            stepFormulas: [],
+            generalHint: ex.hint || ""
+          });
+        }
       });
     }
 
@@ -1607,10 +1686,28 @@
     };
 
     document.addEventListener("click", (e) => {
-      const btn = e.target && e.target.closest ? e.target.closest("[data-math-expand]") : null;
-      if (btn) {
+      const expandBtn = e.target && e.target.closest ? e.target.closest("[data-math-expand]") : null;
+      if (expandBtn) {
         e.stopPropagation();
-        openFormulaZoom(btn.getAttribute("data-math-expand") || "");
+        openFormulaZoom(expandBtn.getAttribute("data-math-expand") || "");
+        return;
+      }
+      const cueEl = e.target && e.target.closest ? e.target.closest("[data-cue]") : null;
+      if (cueEl && AUDIO && typeof AUDIO.playCue === "function") {
+        e.stopPropagation();
+        const cueId = cueEl.getAttribute("data-cue") || "";
+        const info = activeCueMap[cueId] || {
+          cueId,
+          label: cueEl.getAttribute("data-cue-label") || "",
+          text: cueEl.getAttribute("data-cue-label") || cueEl.getAttribute("data-cue-expr") || ""
+        };
+        AUDIO.playCue(info);
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target && e.target.hasAttribute && e.target.hasAttribute("data-cue")) {
+        e.preventDefault();
+        e.target.click();
       }
     });
     document.getElementById("mz-close-btn")?.addEventListener("click", closeFormulaZoom);

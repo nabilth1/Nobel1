@@ -2,25 +2,32 @@
 
 /*
  * Rule & Worked-Example Audio Player with:
- * - Exact `stepTimestamps` (seconds) sync when `audioUrl` is provided, falling back
- *   smoothly to proportional duration estimates if timestamps are absent.
- * - Automatic Arabic `speechSynthesis` fallback when `audioUrl` is empty or fails.
+ * - Animated MOVING RED RING / SPOTLIGHT (#audio-spotlight-ring) that glides smoothly
+ *   from symbol/term cue (`data-cue`) to cue inside rules & examples during playback.
+ * - ON/OFF toggle button ("المؤشر") persisted in localStorage (`masar_spotlight_enabled`).
+ * - Exact `cues` / `stepTimestamps` sync for recorded audio files (`audioUrl`).
+ * - `speechSynthesis` `onboundary` + smooth rate-scaled proportional cue glide on mobile.
+ * - Click-to-jump: clicking any `[data-cue]` symbol glides the red ring there and speaks it.
  * - "إعادة خطوة واحدة" button that replays ONLY the active/last step without restarting.
- * - Slim progress bar inside each card showing live % progress with zero extra text.
+ * - Slim 3px progress bar inside each card with zero extra text.
  * - Automatic stop on navigation, modal close, tab hide, and page unload.
  * - Persisted playback speed (0.75×, 1×, 1.25×, 1.5×) in localStorage across all rules/units.
- * - Quiet, non-cluttered fallback state (no repetitive multi-line boxes under every rule).
- * - Pulsing red active-step circle (`.is-audio-active`) cleared on stop/finish.
  * - Zero external paid TTS APIs.
  */
 (function () {
   const SPEED_KEY = "masar_audio_speed";
+  const SPOTLIGHT_KEY = "masar_spotlight_enabled";
   const VALID_SPEEDS = [0.75, 1, 1.25, 1.5];
 
   let activeStopFn = null;
   let activeHtmlAudio = null;
   let activeHighlightedEl = null;
+  let activeCueEl = null;
   let activeProgressTimer = null;
+  let activeCueTimer = null;
+  let spotlightEl = null;
+  let spotlightTargetEl = null;
+  let spotlightListenersBound = false;
   let sessionCounter = 0;
   let currentSessionId = 0;
   const mountedPlayers = new Set();
@@ -53,11 +60,139 @@
         localStorage.setItem(SPEED_KEY, String(safe));
       }
     } catch (_e) {}
-    // Keep speed chips visually synced across all mounted players on screen
     mountedPlayers.forEach((p) => {
       if (typeof p.syncSpeed === "function") p.syncSpeed(safe);
     });
     return safe;
+  }
+
+  function isSpotlightEnabled() {
+    try {
+      if (typeof window !== "undefined" && window.MASAR_STORAGE && typeof window.MASAR_STORAGE.loadState === "function") {
+        const s = window.MASAR_STORAGE.loadState();
+        if (s && typeof s.spotlightEnabled === "boolean") return s.spotlightEnabled;
+      }
+      if (typeof localStorage !== "undefined") {
+        return localStorage.getItem(SPOTLIGHT_KEY) !== "0";
+      }
+    } catch (_e) {}
+    return true;
+  }
+
+  function setSpotlightEnabled(enabled) {
+    const flag = !!enabled;
+    try {
+      if (typeof window !== "undefined" && window.MASAR_STORAGE && typeof window.MASAR_STORAGE.saveState === "function") {
+        window.MASAR_STORAGE.saveState({ spotlightEnabled: flag });
+      } else if (typeof localStorage !== "undefined") {
+        localStorage.setItem(SPOTLIGHT_KEY, flag ? "1" : "0");
+      }
+    } catch (_e) {}
+    if (!flag) hideSpotlight();
+    else if (spotlightTargetEl) positionSpotlight();
+    mountedPlayers.forEach((p) => {
+      if (typeof p.syncSpotlight === "function") p.syncSpotlight(flag);
+    });
+    return flag;
+  }
+
+  // ===================== Floating Animated Red Ring / Spotlight =====================
+  function ensureSpotlightEl() {
+    if (typeof document === "undefined" || !document.body) return null;
+    if (spotlightEl && spotlightEl.isConnected) return spotlightEl;
+    const existing = document.getElementById("audio-spotlight-ring");
+    if (existing) {
+      spotlightEl = existing;
+      return spotlightEl;
+    }
+    const el = document.createElement("div");
+    el.id = "audio-spotlight-ring";
+    el.className = "audio-spotlight-ring";
+    el.setAttribute("aria-hidden", "true");
+    el.hidden = true;
+    document.body.appendChild(el);
+    spotlightEl = el;
+
+    if (!spotlightListenersBound && typeof window !== "undefined") {
+      spotlightListenersBound = true;
+      window.addEventListener("scroll", positionSpotlight, true);
+      window.addEventListener("resize", positionSpotlight);
+    }
+    return spotlightEl;
+  }
+
+  function positionSpotlight(captionText) {
+    if (!spotlightEl || !spotlightTargetEl || !isSpotlightEnabled()) {
+      if (spotlightEl) spotlightEl.hidden = true;
+      return;
+    }
+    if (typeof spotlightTargetEl.getBoundingClientRect !== "function") return;
+    if (spotlightTargetEl.isConnected === false) {
+      hideSpotlight();
+      return;
+    }
+    const r = spotlightTargetEl.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) {
+      spotlightEl.hidden = true;
+      return;
+    }
+    const isCueToken = spotlightTargetEl.hasAttribute && spotlightTargetEl.hasAttribute("data-cue");
+    const padX = isCueToken ? 7 : 6;
+    const padY = isCueToken ? 5 : 4;
+    const left = Math.max(2, r.left - padX);
+    const top = Math.max(2, r.top - padY);
+    const width = r.width + padX * 2;
+    const height = r.height + padY * 2;
+    const radius = isCueToken && width < 140 && height < 72 ? 999 : 14;
+
+    spotlightEl.hidden = false;
+    spotlightEl.classList.toggle("is-token-ring", isCueToken);
+    spotlightEl.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+    spotlightEl.style.width = `${Math.round(width)}px`;
+    spotlightEl.style.height = `${Math.round(height)}px`;
+    spotlightEl.style.borderRadius = `${radius}px`;
+
+    // Show tiny non-intrusive Arabic cue caption right on the moving red lens
+    if (captionText !== undefined) {
+      const cap = String(captionText || "").trim();
+      spotlightEl.setAttribute("data-cue-caption", cap);
+      spotlightEl.classList.toggle("has-caption", !!cap);
+    }
+  }
+
+  function moveSpotlightTo(el, scroll, captionText) {
+    spotlightTargetEl = el || null;
+    if (!el || !isSpotlightEnabled()) {
+      hideSpotlight();
+      return;
+    }
+    ensureSpotlightEl();
+    if (scroll && typeof el.scrollIntoView === "function") {
+      try {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      } catch (_e) {
+        try { el.scrollIntoView(); } catch (_e2) {}
+      }
+      setTimeout(() => positionSpotlight(captionText), 180);
+      setTimeout(() => positionSpotlight(captionText), 380);
+    }
+    positionSpotlight(captionText);
+  }
+
+  function hideSpotlight() {
+    spotlightTargetEl = null;
+    if (spotlightEl) {
+      spotlightEl.hidden = true;
+      spotlightEl.classList.remove("has-caption");
+      spotlightEl.setAttribute("data-cue-caption", "");
+    }
+  }
+
+  function clearCueTimer() {
+    if (activeCueTimer != null) {
+      clearInterval(activeCueTimer);
+      activeCueTimer = null;
+    }
   }
 
   function clearProgressTimer() {
@@ -67,37 +202,61 @@
     }
   }
 
+  function clearCueHighlight() {
+    if (activeCueEl) {
+      activeCueEl.classList.remove("is-cue-active");
+      activeCueEl = null;
+    }
+    if (typeof document !== "undefined" && document.querySelectorAll) {
+      document.querySelectorAll(".is-cue-active").forEach((el) => el.classList.remove("is-cue-active"));
+    }
+  }
+
   function clearStepHighlight() {
+    clearCueHighlight();
     if (activeHighlightedEl) {
       activeHighlightedEl.classList.remove("is-audio-active");
       activeHighlightedEl = null;
     }
     if (typeof document !== "undefined" && document.querySelectorAll) {
-      document.querySelectorAll(".is-audio-active").forEach((el) => {
-        el.classList.remove("is-audio-active");
-      });
+      document.querySelectorAll(".is-audio-active").forEach((el) => el.classList.remove("is-audio-active"));
     }
+    hideSpotlight();
   }
 
-  function highlightStep(stepId) {
+  function highlightCue(cueId, captionText) {
+    if (!cueId || typeof document === "undefined" || !document.querySelector) return false;
+    const el = document.querySelector(`[data-cue="${cueId}"]`);
+    if (!el) return false;
+    clearCueHighlight();
+    el.classList.add("is-cue-active");
+    activeCueEl = el;
+    const cap = captionText !== undefined ? captionText : (el.getAttribute ? el.getAttribute("data-cue-label") || "" : "");
+    moveSpotlightTo(el, false, cap);
+    return true;
+  }
+
+  function highlightStep(stepId, firstCueId) {
     clearStepHighlight();
     if (!stepId || typeof document === "undefined" || !document.querySelector) return;
     const el = document.querySelector(`[data-step-id="${stepId}"]`);
     if (!el) return;
     el.classList.add("is-audio-active");
     activeHighlightedEl = el;
-    if (typeof el.scrollIntoView === "function") {
-      try {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
-      } catch (_e) {
-        try { el.scrollIntoView(); } catch (_e2) {}
+    if (firstCueId && highlightCue(firstCueId)) {
+      if (typeof el.scrollIntoView === "function") {
+        try { el.scrollIntoView({ behavior: "smooth", block: "center" }); } catch (_e) {}
       }
+      setTimeout(positionSpotlight, 200);
+      return;
     }
+    moveSpotlightTo(el, true);
   }
 
   function stopAll() {
     currentSessionId = ++sessionCounter;
     clearProgressTimer();
+    clearCueTimer();
     if (typeof activeStopFn === "function") {
       const fn = activeStopFn;
       activeStopFn = null;
@@ -114,7 +273,6 @@
       try { window.speechSynthesis.cancel(); } catch (_e) {}
     }
     clearStepHighlight();
-    // Ensure every mounted player resets visual progress & active button state cleanly
     mountedPlayers.forEach((p) => {
       if (typeof p.resetVisual === "function") p.resetVisual();
     });
@@ -188,7 +346,6 @@
     return voices.find((v) => v.lang && v.lang.toLowerCase().startsWith("ar")) || null;
   }
 
-  // Proportional end-ratios [0..1] when explicit stepTimestamps are absent
   function buildTimingWeights(segments) {
     const clean = (segments || []).map((seg) => Math.max(12, sanitizeForSpeech(seg.text).length));
     const total = clean.reduce((a, b) => a + b, 0) || 1;
@@ -233,6 +390,24 @@
     return 0;
   }
 
+  function resolveCueAtTime(currentTime, cues, duration) {
+    if (!Array.isArray(cues) || !cues.length) return -1;
+    const t = Math.max(0, Number(currentTime || 0));
+    const hasTimes = cues.every((c) => c && c.time != null && Number.isFinite(Number(c.time)));
+    if (hasTimes) {
+      let active = 0;
+      for (let i = 0; i < cues.length; i++) {
+        if (t >= Number(cues[i].time)) active = i;
+        else break;
+      }
+      return active;
+    }
+    if (duration && Number.isFinite(duration) && duration > 0) {
+      return Math.min(cues.length - 1, Math.floor((t / duration) * cues.length));
+    }
+    return 0;
+  }
+
   function getStepBounds(stepIdx, duration, timingList, stepTimestamps) {
     const count = (timingList && timingList.length) || 0;
     const dur = duration && Number.isFinite(duration) && duration > 0 ? duration : null;
@@ -267,7 +442,101 @@
     return clampPct(((segIdx + clampedSeg) / segCount) * 100);
   }
 
-  // Plays a sequence of segments { stepId, text, audioUrl?, stepTimestamps?, subSteps?, label? }
+  // Click-to-replay ONLY the clicked formula part (exact audio cue slice [time..endTime] OR single-cue speechSynthesis)
+  function playCue(cueInfo, opts) {
+    const options = opts || {};
+    const rate = sanitizeSpeed(options.rate || getSavedSpeed());
+    if (!cueInfo || !cueInfo.cueId) return;
+    stopAll();
+    const mySession = currentSessionId;
+    const isCancelled = () => mySession !== currentSessionId;
+
+    const label = cueInfo.label || cueInfo.text || "";
+    const spoken = sanitizeForSpeech(cueInfo.text || label);
+    highlightCue(cueInfo.cueId, label);
+
+    const speakPartOnly = () => {
+      if (isCancelled()) return;
+      if (typeof window === "undefined" || !("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined" || !spoken) {
+        setTimeout(() => { if (!isCancelled()) clearStepHighlight(); }, 1600);
+        return;
+      }
+      const utter = new SpeechSynthesisUtterance(spoken);
+      utter.lang = "ar-SA";
+      utter.rate = rate;
+      const arVoice = pickArabicVoice();
+      if (arVoice) utter.voice = arVoice;
+      utter.onend = () => {
+        if (isCancelled()) return;
+        clearStepHighlight();
+        activeStopFn = null;
+      };
+      utter.onerror = () => {
+        if (isCancelled()) return;
+        clearStepHighlight();
+        activeStopFn = null;
+      };
+      activeStopFn = () => clearStepHighlight();
+      window.speechSynthesis.speak(utter);
+    };
+
+    const url = String(cueInfo.audioUrl || "").trim();
+    const hasStart = cueInfo.time != null && Number.isFinite(Number(cueInfo.time));
+    const hasEnd = cueInfo.endTime != null && Number.isFinite(Number(cueInfo.endTime)) && Number(cueInfo.endTime) > Number(cueInfo.time || 0);
+
+    if (url && hasStart && typeof Audio !== "undefined") {
+      const startSec = Math.max(0, Number(cueInfo.time));
+      const endSec = hasEnd ? Number(cueInfo.endTime) : null;
+      const audioEl = new Audio(url);
+      activeHtmlAudio = audioEl;
+      audioEl.playbackRate = rate;
+
+      const beginSlice = () => {
+        if (isCancelled()) return;
+        try { audioEl.currentTime = startSec; } catch (_e) {}
+        const p = audioEl.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(() => {
+            if (isCancelled()) return;
+            if (activeHtmlAudio === audioEl) activeHtmlAudio = null;
+            speakPartOnly();
+          });
+        }
+      };
+
+      audioEl.addEventListener("loadedmetadata", beginSlice, { once: true });
+      audioEl.addEventListener("timeupdate", () => {
+        if (isCancelled()) return;
+        if (endSec != null && audioEl.currentTime >= endSec) {
+          audioEl.pause();
+          if (activeHtmlAudio === audioEl) activeHtmlAudio = null;
+          clearStepHighlight();
+          activeStopFn = null;
+        }
+      });
+      audioEl.addEventListener("ended", () => {
+        if (isCancelled()) return;
+        if (activeHtmlAudio === audioEl) activeHtmlAudio = null;
+        clearStepHighlight();
+        activeStopFn = null;
+      });
+      audioEl.addEventListener("error", () => {
+        if (isCancelled()) return;
+        if (activeHtmlAudio === audioEl) activeHtmlAudio = null;
+        speakPartOnly();
+      });
+
+      activeStopFn = () => {
+        try { audioEl.pause(); } catch (_e) {}
+        clearStepHighlight();
+      };
+      if (audioEl.readyState >= 1) beginSlice();
+      return;
+    }
+
+    speakPartOnly();
+  }
+
   function runSegments(segments, opts) {
     const options = opts || {};
     const rate = sanitizeSpeed(options.rate || 1);
@@ -287,14 +556,12 @@
 
     let idx = 0;
     let singleAudioEl = null;
-
-    function isCancelled() {
-      return mySession !== currentSessionId;
-    }
+    const isCancelled = () => mySession !== currentSessionId;
 
     function playNextSegment() {
       if (isCancelled()) return;
       clearProgressTimer();
+      clearCueTimer();
       if (idx >= list.length) {
         clearStepHighlight();
         onProgress(100);
@@ -307,7 +574,7 @@
       const segUrl = String(seg.audioUrl || "").trim();
       const segLabel = seg.label || `مقطع ${idx + 1}`;
       const subSteps = Array.isArray(seg.subSteps) && seg.subSteps.length ? seg.subSteps : null;
-      const timingList = subSteps || [{ stepId: seg.stepId, text: seg.text, label: segLabel }];
+      const timingList = subSteps || [{ stepId: seg.stepId, text: seg.text, label: segLabel, cues: seg.cues || [] }];
       const tsArr = seg.stepTimestamps || [];
 
       if (segUrl && typeof Audio !== "undefined") {
@@ -317,14 +584,19 @@
         audioEl.playbackRate = rate;
 
         let lastSubIdx = -1;
+        let lastCueIdx = -1;
         const applySubAt = (curTime, dur) => {
           const si = resolveStepIndexAtTime(curTime, dur, timingList, tsArr);
           const segFrac = dur && Number.isFinite(dur) && dur > 0 ? curTime / dur : 0;
           onProgress(computeOverallProgress(idx, list.length, segFrac));
+          const cur = timingList[si];
+          const cues = (cur && cur.cues) || seg.cues || [];
+          const ci = cues.length ? resolveCueAtTime(curTime, cues, dur) : -1;
+
           if (si !== lastSubIdx) {
             lastSubIdx = si;
-            const cur = timingList[si];
-            highlightStep(cur.stepId || seg.stepId);
+            lastCueIdx = ci;
+            highlightStep(cur.stepId || seg.stepId, ci >= 0 && cues[ci] ? cues[ci].cueId : null);
             onStepActive({
               stepId: cur.stepId || seg.stepId,
               text: cur.text || seg.text,
@@ -333,8 +605,12 @@
               stepIndex: si,
               timingList,
               stepTimestamps: tsArr,
+              cues,
               duration: dur
             });
+          } else if (ci >= 0 && ci !== lastCueIdx && cues[ci]) {
+            lastCueIdx = ci;
+            highlightCue(cues[ci].cueId);
           }
         };
 
@@ -389,6 +665,7 @@
       function speakOne() {
         if (isCancelled()) return;
         clearProgressTimer();
+        clearCueTimer();
         if (subIdx >= timingList.length) {
           onProgress(computeOverallProgress(idx, list.length, 1));
           onDone();
@@ -397,11 +674,12 @@
         const cur = timingList[subIdx];
         const spoken = sanitizeForSpeech(cur.text || "");
         const stepId = cur.stepId || seg.stepId;
+        const cues = Array.isArray(cur.cues) && cur.cues.length ? cur.cues : (Array.isArray(seg.cues) ? seg.cues : []);
         const prevW = subIdx === 0 ? 0 : weights[subIdx - 1];
         const nextW = weights[subIdx] || 1;
         const spanW = Math.max(0.01, nextW - prevW);
 
-        highlightStep(stepId);
+        highlightStep(stepId, cues[0] ? cues[0].cueId : null);
         onProgress(computeOverallProgress(idx, list.length, prevW));
         onStepActive({
           stepId,
@@ -410,7 +688,8 @@
           audioUrl: "",
           stepIndex: subIdx,
           timingList,
-          stepTimestamps: []
+          stepTimestamps: [],
+          cues
         });
 
         if (typeof window === "undefined" || !("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
@@ -432,8 +711,25 @@
         const arVoice = pickArabicVoice();
         if (arVoice) utter.voice = arVoice;
 
-        const startTicker = () => {
+        let boundarySeen = false;
+        let lastCueIdx = cues.length ? 0 : -1;
+
+        // Uses speechSynthesis word boundary event when supported by browser/voice
+        utter.onboundary = (ev) => {
+          if (isCancelled() || !cues.length) return;
+          boundarySeen = true;
+          clearCueTimer();
+          const ratio = Math.min(0.99, Math.max(0, (ev.charIndex || 0) / Math.max(1, spoken.length)));
+          const ci = Math.min(cues.length - 1, Math.floor(ratio * cues.length));
+          if (ci !== lastCueIdx && cues[ci]) {
+            lastCueIdx = ci;
+            highlightCue(cues[ci].cueId);
+          }
+        };
+
+        const startTimers = () => {
           clearProgressTimer();
+          clearCueTimer();
           const estMs = estimateSpeechMs(cur.text || "", rate);
           const startedAt = Date.now();
           activeProgressTimer = setInterval(() => {
@@ -441,20 +737,29 @@
               clearProgressTimer();
               return;
             }
-            const localFrac = Math.min(0.96, (Date.now() - startedAt) / estMs);
-            onProgress(computeOverallProgress(idx, list.length, prevW + spanW * localFrac));
+            const frac = Math.min(0.96, (Date.now() - startedAt) / estMs);
+            onProgress(computeOverallProgress(idx, list.length, prevW + spanW * frac));
+            // Smooth rate-scaled fallback glide across formula cue tokens on mobile
+            if (!boundarySeen && cues.length > 1) {
+              const ci = Math.min(cues.length - 1, Math.floor(frac * cues.length));
+              if (ci !== lastCueIdx && cues[ci]) {
+                lastCueIdx = ci;
+                highlightCue(cues[ci].cueId);
+              }
+            }
           }, 120);
         };
 
         utter.onstart = () => {
           if (isCancelled()) return;
-          highlightStep(stepId);
-          startTicker();
+          highlightStep(stepId, cues[0] ? cues[0].cueId : null);
+          startTimers();
           onState(true, `قراءة بديلة (${rate}×)${cur.label ? " · " + cur.label : ""}`);
         };
         utter.onend = () => {
           if (isCancelled()) return;
           clearProgressTimer();
+          clearCueTimer();
           onProgress(computeOverallProgress(idx, list.length, nextW));
           subIdx++;
           speakOne();
@@ -462,6 +767,7 @@
         utter.onerror = () => {
           if (isCancelled()) return;
           clearProgressTimer();
+          clearCueTimer();
           clearStepHighlight();
           onProgress(0);
           onState(false, "تعذّر تشغيل الصوت");
@@ -469,7 +775,7 @@
         };
 
         onState(true, `قراءة بديلة (${rate}×)${cur.label ? " · " + cur.label : ""}`);
-        startTicker();
+        startTimers();
         window.speechSynthesis.speak(utter);
       }
 
@@ -480,6 +786,7 @@
 
     return function cancelSingle() {
       clearProgressTimer();
+      clearCueTimer();
       if (singleAudioEl) {
         try {
           singleAudioEl.pause();
@@ -490,7 +797,6 @@
     };
   }
 
-  // Replays ONLY one single step (using audioUrl slice if available, otherwise speechSynthesis)
   function runSingleStep(stepInfo, opts) {
     const options = opts || {};
     const rate = sanitizeSpeed(options.rate || 1);
@@ -505,7 +811,8 @@
     }
 
     const isCancelled = () => mySession !== currentSessionId;
-    highlightStep(stepInfo.stepId);
+    const cues = Array.isArray(stepInfo.cues) ? stepInfo.cues : [];
+    highlightStep(stepInfo.stepId, cues[0] ? cues[0].cueId : null);
     onProgress(0);
 
     const url = String(stepInfo.audioUrl || "").trim();
@@ -526,6 +833,7 @@
         });
       };
 
+      let lastCueIdx = cues.length ? 0 : -1;
       audioEl.addEventListener("loadedmetadata", startSlice, { once: true });
       audioEl.addEventListener("timeupdate", () => {
         if (isCancelled()) return;
@@ -533,7 +841,15 @@
         const endS = bounds.endSec != null ? Number(bounds.endSec) : Number(audioEl.duration || 0);
         const span = endS - startS;
         if (span > 0) {
-          onProgress(clampPct(((audioEl.currentTime - startS) / span) * 100));
+          const frac = Math.min(1, Math.max(0, (audioEl.currentTime - startS) / span));
+          onProgress(clampPct(frac * 100));
+          if (cues.length > 1) {
+            const ci = Math.min(cues.length - 1, Math.floor(frac * cues.length));
+            if (ci !== lastCueIdx && cues[ci]) {
+              lastCueIdx = ci;
+              highlightCue(cues[ci].cueId);
+            }
+          }
         }
         if (bounds.endSec != null && audioEl.currentTime >= bounds.endSec) {
           audioEl.pause();
@@ -581,6 +897,19 @@
       const arVoice = pickArabicVoice();
       if (arVoice) utter.voice = arVoice;
 
+      let boundarySeen = false;
+      let lastCueIdx = cues.length ? 0 : -1;
+      utter.onboundary = (ev) => {
+        if (isCancelled() || !cues.length) return;
+        boundarySeen = true;
+        const ratio = Math.min(0.99, Math.max(0, (ev.charIndex || 0) / Math.max(1, spoken.length)));
+        const ci = Math.min(cues.length - 1, Math.floor(ratio * cues.length));
+        if (ci !== lastCueIdx && cues[ci]) {
+          lastCueIdx = ci;
+          highlightCue(cues[ci].cueId);
+        }
+      };
+
       const startTicker = () => {
         clearProgressTimer();
         const estMs = estimateSpeechMs(stepInfo.text || "", rate);
@@ -590,13 +919,21 @@
             clearProgressTimer();
             return;
           }
-          onProgress(clampPct(Math.min(96, ((Date.now() - startedAt) / estMs) * 100)));
+          const frac = Math.min(0.96, (Date.now() - startedAt) / estMs);
+          onProgress(clampPct(frac * 100));
+          if (!boundarySeen && cues.length > 1) {
+            const ci = Math.min(cues.length - 1, Math.floor(frac * cues.length));
+            if (ci !== lastCueIdx && cues[ci]) {
+              lastCueIdx = ci;
+              highlightCue(cues[ci].cueId);
+            }
+          }
         }, 120);
       };
 
       utter.onstart = () => {
         if (isCancelled()) return;
-        highlightStep(stepInfo.stepId);
+        highlightStep(stepInfo.stepId, cues[0] ? cues[0].cueId : null);
         startTicker();
         onState(true, `إعادة الخطوة (${rate}×)${stepInfo.label ? " · " + stepInfo.label : ""}`);
       };
@@ -644,6 +981,7 @@
           stepId: options.stepId || "",
           audioUrl: String(options.audioUrl || "").trim(),
           stepTimestamps: Array.isArray(options.stepTimestamps) ? options.stepTimestamps : [],
+          cues: Array.isArray(options.cues) ? options.cues : [],
           text: options.text || "",
           label: options.segmentLabel || ""
         }];
@@ -657,8 +995,9 @@
           label: firstSub ? firstSub.label : (firstSeg.label || ""),
           audioUrl: firstSeg.audioUrl || "",
           stepIndex: 0,
-          timingList: firstSeg.subSteps || [{ stepId: firstSeg.stepId, text: firstSeg.text, label: firstSeg.label }],
-          stepTimestamps: firstSeg.stepTimestamps || []
+          timingList: firstSeg.subSteps || [{ stepId: firstSeg.stepId, text: firstSeg.text, label: firstSeg.label, cues: firstSeg.cues || [] }],
+          stepTimestamps: firstSeg.stepTimestamps || [],
+          cues: (firstSub && firstSub.cues) || firstSeg.cues || []
         }
       : null;
 
@@ -666,6 +1005,7 @@
     const hasAllNativeUrls = segments.every((s) => String(s.audioUrl || "").trim().length > 0);
 
     let rate = getSavedSpeed();
+    let ringOn = isSpotlightEnabled();
     let isPlaying = false;
 
     const initialBadge = hasAllNativeUrls
@@ -675,7 +1015,7 @@
         : "قراءة بديلة";
     const initialStatus = hasAllNativeUrls
       ? "ملف صوتي جاهز"
-      : "متزامن مع الخطوات";
+      : "متزامن مع الخطوات والرموز";
 
     const speedButtonsHtml = VALID_SPEEDS.map((spd) => {
       const isAct = spd === rate;
@@ -693,6 +1033,10 @@
             <button type="button" class="ap-replay-btn" data-ap-replay-step aria-label="إعادة خطوة واحدة" title="إعادة الخطوة النشطة فقط">
               <span aria-hidden="true">↻</span>
               <span>إعادة الخطوة</span>
+            </button>
+            <button type="button" class="ap-ring-toggle${ringOn ? " is-active" : ""}" data-ap-ring aria-pressed="${ringOn ? "true" : "false"}" title="تشغيل أو إيقاف الدائرة الحمراء المتحركة">
+              <span class="ap-ring-dot" aria-hidden="true"></span>
+              <span>المؤشر</span>
             </button>
           </div>
           <div class="ap-meta">
@@ -715,6 +1059,7 @@
 
     const playBtn = container.querySelector("[data-ap-play]");
     const replayBtn = container.querySelector("[data-ap-replay-step]");
+    const ringBtn = container.querySelector("[data-ap-ring]");
     const iconEl = container.querySelector(".ap-icon");
     const txtEl = container.querySelector(".ap-play-txt");
     const statusEl = container.querySelector("[data-ap-status]");
@@ -764,17 +1109,25 @@
       });
     }
 
-    const playerHandle = {
+    function syncSpotlight(enabled) {
+      ringOn = !!enabled;
+      if (ringBtn) {
+        ringBtn.classList.toggle("is-active", ringOn);
+        if (typeof ringBtn.setAttribute === "function") ringBtn.setAttribute("aria-pressed", ringOn ? "true" : "false");
+      }
+    }
+
+    mountedPlayers.add({
       el: container,
       syncSpeed,
+      syncSpotlight,
       resetVisual: () => {
         if (isPlaying) {
-          setPlayingState(false, hasAllNativeUrls ? "جاهز للتشغيل" : "متزامن مع الخطوات");
+          setPlayingState(false, hasAllNativeUrls ? "جاهز للتشغيل" : "متزامن مع الخطوات والرموز");
         }
         setProgress(0, false);
       }
-    };
-    mountedPlayers.add(playerHandle);
+    });
 
     function startSequence() {
       stopAll();
@@ -827,6 +1180,12 @@
       replayBtn.onclick = startReplayStep;
     }
 
+    if (ringBtn) {
+      ringBtn.onclick = () => {
+        setSpotlightEnabled(!isSpotlightEnabled());
+      };
+    }
+
     container.querySelectorAll("[data-ap-speed]").forEach((btn) => {
       btn.onclick = () => {
         const chosen = saveSpeed(btn.getAttribute("data-ap-speed") || 1);
@@ -836,7 +1195,6 @@
     });
   }
 
-  // Automatic stop when switching browser tab, hiding page, or navigating away
   if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) stopAll();
@@ -849,9 +1207,17 @@
 
   window.MASAR_AUDIO = {
     SPEED_KEY,
+    SPOTLIGHT_KEY,
     VALID_SPEEDS,
     getSavedSpeed,
     saveSpeed,
+    isSpotlightEnabled,
+    setSpotlightEnabled,
+    moveSpotlightTo,
+    hideSpotlight,
+    highlightCue,
+    clearCueHighlight,
+    playCue,
     mount,
     stopAll,
     highlightStep,
@@ -859,6 +1225,7 @@
     sanitizeForSpeech,
     buildTimingWeights,
     resolveStepIndexAtTime,
+    resolveCueAtTime,
     getStepBounds,
     computeOverallProgress,
     isValidTimestamps
