@@ -389,15 +389,85 @@
     return '<span class="fb-math">' + parseMathTokens(clean) + "</span>";
   }
 
+  function splitCompoundFormula(expr) {
+    const s = String(expr || "").trim();
+    if (!s || s.includes("\\begin{")) return [s];
+    const parts = [];
+    let start = 0;
+    let braceDepth = 0;
+    let parenDepth = 0;
+    let i = 0;
+    while (i < s.length) {
+      const ch = s[i];
+      if (ch === "{") braceDepth++;
+      else if (ch === "}") braceDepth = Math.max(0, braceDepth - 1);
+      else if (ch === "(") parenDepth++;
+      else if (ch === ")") parenDepth = Math.max(0, parenDepth - 1);
+
+      if (braceDepth === 0 && parenDepth === 0) {
+        // Match compound separator: 2+ spaces, comma, 2+ spaces
+        const rest = s.slice(i);
+        const sepMatch = rest.match(/^\s{2,},\s{2,}/);
+        if (sepMatch) {
+          const piece = s.slice(start, i).trim();
+          if (piece) parts.push(piece);
+          i += sepMatch[0].length;
+          start = i;
+          continue;
+        }
+      }
+      i++;
+    }
+    const tail = s.slice(start).trim();
+    if (tail) parts.push(tail);
+    return parts.length ? parts : [s];
+  }
+
   function renderBlock(expr) {
     const clean = String(expr == null ? "" : expr).trim();
     if (!clean) return "";
-    // If string contains purely Arabic prose mixed with operators (rare legacy formulas), split gracefully
+    const parts = splitCompoundFormula(clean);
     const hasArabicWords = /[\u0600-\u06FF]{2,}/.test(clean) && !/\\(frac|sqrt|cbrt|abs|sum|prod|lim|int|begin|ln|log|sin|cos|tan|det|text)/.test(clean);
-    if (hasArabicWords) {
-      return '<div class="math-display math-display-mixed" dir="ltr"><bdi dir="ltr">' + renderLatexString(clean, true) + "</bdi></div>";
+    const mixedCls = hasArabicWords ? " math-display-mixed" : "";
+    const expandBtn =
+      '<button type="button" class="math-expand-btn" data-math-expand="' +
+      escapeHtml(clean) +
+      '" aria-label="توسيع المعادلة" title="توسيع المعادلة">⤢</button>';
+
+    if (parts.length > 1) {
+      const segsHtml = parts
+        .map((p) => '<span class="math-seg"><bdi dir="ltr">' + renderLatexString(p, true) + "</bdi></span>")
+        .join("");
+      return '<div class="math-display math-display-wrap' + mixedCls + '" dir="ltr">' + expandBtn + segsHtml + "</div>";
     }
-    return '<div class="math-display" dir="ltr"><bdi dir="ltr">' + renderLatexString(clean, true) + "</bdi></div>";
+    return '<div class="math-display' + mixedCls + '" dir="ltr">' + expandBtn + '<span class="math-seg"><bdi dir="ltr">' + renderLatexString(clean, true) + "</bdi></span></div>";
+  }
+
+  function renderZoomHtml(expr) {
+    const clean = String(expr == null ? "" : expr).trim();
+    if (!clean) return "";
+    return '<div class="math-zoom-canvas" dir="ltr"><bdi dir="ltr">' + renderLatexString(clean, true) + "</bdi></div>";
+  }
+
+  // Dynamically scales down any single formula segment that still exceeds its container width
+  function fitAllDisplays(rootEl) {
+    if (typeof document === "undefined") return;
+    const scope = rootEl && rootEl.querySelectorAll ? rootEl : document;
+    const boxes = scope.querySelectorAll(".math-display");
+    boxes.forEach((box) => {
+      const avail = box.clientWidth - 46; // reserve space for expand icon
+      if (avail <= 40) return;
+      const segs = box.querySelectorAll(".math-seg");
+      segs.forEach((seg) => {
+        seg.style.fontSize = "";
+        const target = seg.querySelector(".katex") || seg.querySelector("bdi") || seg;
+        const needed = target.scrollWidth || seg.scrollWidth;
+        if (needed > avail && needed > 0) {
+          const ratio = Math.max(0.56, Math.min(1, (avail / needed) * 0.96));
+          seg.style.fontSize = Math.round(ratio * 100) + "%";
+        }
+      });
+    });
   }
 
   function renderInlineMath(expr) {
@@ -469,7 +539,10 @@
     toLatex,
     parseMathTokens,
     isBalancedBraces,
+    splitCompoundFormula,
     renderBlock,
+    renderZoomHtml,
+    fitAllDisplays,
     renderInlineMath,
     renderInlineText,
     renderFormulaOption,

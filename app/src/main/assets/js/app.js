@@ -305,8 +305,12 @@
     });
   }
 
-  function destroyActiveMedia() {
+  function stopAudioNow() {
     if (AUDIO && typeof AUDIO.stopAll === "function") AUDIO.stopAll();
+  }
+
+  function destroyActiveMedia() {
+    stopAudioNow();
     if (activeScratchpad && typeof activeScratchpad.destroy === "function") activeScratchpad.destroy();
     activeScratchpad = null;
     activeKeypad = null;
@@ -458,6 +462,7 @@
   }
 
   function toggleReviewCurrentUnit() {
+    stopAudioNow();
     const modId = state.activeModuleId;
     if (modId == null) return;
     if (state.needsReviewIds.has(modId)) {
@@ -491,6 +496,7 @@
   }
 
   function openReviewDrawer() {
+    stopAudioNow();
     state.menuOpen = false;
     state.reviewOpen = true;
     renderHeaderState();
@@ -500,6 +506,7 @@
   }
 
   function closeReviewDrawer() {
+    stopAudioNow();
     state.reviewOpen = false;
     const drawer = document.getElementById("review-drawer");
     if (drawer) drawer.hidden = true;
@@ -561,6 +568,7 @@
   }
 
   function openQuickInspect() {
+    stopAudioNow();
     state.menuOpen = false;
     renderHeaderState();
     PHASE2.openQuickInspectModal(
@@ -586,19 +594,77 @@
     );
   }
 
-  // STEP 1 — أولاً: التأسيس (Rules + HTML5/Arabic Speech Audio Player under EVERY rule!)
+  function getRuleExamples(modId, ruleIdx) {
+    const reg = window.MASAR_RULE_EXAMPLES || {};
+    const list = reg[`${modId}:${ruleIdx}`];
+    return Array.isArray(list) ? list : [];
+  }
+
+  // STEP 1 — أولاً: التأسيس (Rules + 2 Worked Examples per Rule + Synced Audio + Red Active-Step Circle!)
   function renderFoundationStep(mod) {
     const prereq = mod.prerequisiteId ? MODULES.find((m) => m.id === mod.prerequisiteId) : null;
     const rulesHtml = (mod.rules || [])
-      .map(
-        (r, ri) => `
-      <div class="rule-row">
-        <div class="rule-label">${TEX.escapeHtml(r.label)}</div>
-        ${TEX.renderBlock(r.formula)}
-        ${r.note ? `<p class="rule-note">${TEX.renderInlineText(r.note)}</p>` : ""}
-        <div class="audio-mount" data-audio-idx="${ri}"></div>
-      </div>`
-      )
+      .map((r, ri) => {
+        const ruleStepId = `m${mod.id}-r${ri}-rule`;
+        const examples = getRuleExamples(mod.id, ri);
+
+        const examplesHtml = examples
+          .map((ex, ei) => {
+            const exStepsHtml = (ex.steps || [])
+              .map((stp, si) => {
+                const stpId = `m${mod.id}-r${ri}-ex${ei}-s${si}`;
+                return `
+                  <div class="rule-ex-step" data-step-id="${stpId}">
+                    <span class="step-num" aria-hidden="true">${si + 1}</span>
+                    <div class="step-body">
+                      <strong>${TEX.escapeHtml(stp.title)}</strong>
+                      <p class="rule-note">${TEX.renderInlineText(stp.text)}</p>
+                      ${stp.formula ? TEX.renderBlock(stp.formula) : ""}
+                    </div>
+                  </div>`;
+              })
+              .join("");
+
+            return `
+              <article class="rule-example-card">
+                <div class="rule-ex-head">
+                  <h4 class="rule-ex-title">${TEX.escapeHtml(ex.title)}</h4>
+                  <p class="rule-ex-prompt">${TEX.renderInlineText(ex.prompt)}</p>
+                </div>
+                <div class="rule-ex-steps">${exStepsHtml}</div>
+                <div class="audio-mount rule-ex-audio" data-audio-ex="${ri}:${ei}"></div>
+              </article>`;
+          })
+          .join("");
+
+        const checkKey = `${mod.id}:${ri}`;
+        const hasCheck = !!(window.MASAR_RULE_CHECKS && window.MASAR_RULE_CHECKS[checkKey]);
+        const isCheckPassed = !!(state.ruleChecksPassed && state.ruleChecksPassed.has(checkKey));
+        const quickCheckHtml = hasCheck
+          ? `<div class="rule-quick-check-bar">
+              <button type="button" class="btn-rule-check${isCheckPassed ? " is-passed" : ""}" data-rule-check="${checkKey}">
+                <span aria-hidden="true">${isCheckPassed ? "✓" : "🎯"}</span>
+                <span>${isCheckPassed ? "اختبرت نفسك — أعد المحاولة" : "اختبر نفسك بهذه القاعدة"}</span>
+              </button>
+            </div>`
+          : "";
+
+        return `
+      <section class="rule-block-group">
+        <div class="rule-row" data-step-id="${ruleStepId}">
+          <div class="rule-head-row">
+            <span class="rule-step-dot" aria-hidden="true">${ri + 1}</span>
+            <div class="rule-label">${TEX.escapeHtml(r.label)}</div>
+          </div>
+          ${TEX.renderBlock(r.formula)}
+          ${r.note ? `<p class="rule-note">${TEX.renderInlineText(r.note)}</p>` : ""}
+          <div class="audio-mount" data-audio-rule-idx="${ri}"></div>
+          ${examples.length ? `<div class="audio-mount full-seq-mount" data-audio-full-idx="${ri}"></div>` : ""}
+        </div>
+        ${examples.length ? `<div class="rule-examples-wrap">${examplesHtml}</div>` : ""}
+        ${quickCheckHtml}
+      </section>`;
+      })
       .join("");
 
     const stepsHtml = (mod.exampleSteps || [])
@@ -650,6 +716,7 @@
         <section class="section-block">
           <h3 class="section-title">القوانين والشرح الصوتي</h3>
           <div>${rulesHtml}</div>
+          <p class="audio-quiet-footer">عند غياب ملف صوتي مسجّل، تعمل القراءة الآلية العربية كبديل تلقائي مع تمييز الخطوة النشطة.</p>
         </section>
 
         ${visualsHtml}
@@ -1033,16 +1100,91 @@
       );
     });
 
-    // Mount Audio Players under EVERY rule on Step 1 (Foundation)
+    // Mount Audio Players under EVERY rule + BOTH worked examples + Integrated Sequential Player
     if (state.activeStep === "explain") {
-      overlay.querySelectorAll("[data-audio-idx]").forEach((el) => {
-        const idx = Number(el.getAttribute("data-audio-idx"));
-        const rule = (mod.rules || [])[idx];
+      // 1. Rule-only audio player
+      overlay.querySelectorAll("[data-audio-rule-idx]").forEach((el) => {
+        const ri = Number(el.getAttribute("data-audio-rule-idx"));
+        const rule = (mod.rules || [])[ri];
         if (rule && AUDIO) {
           AUDIO.mount(el, {
+            stepId: `m${mod.id}-r${ri}-rule`,
             audioUrl: rule.audioUrl || "",
+            stepTimestamps: rule.stepTimestamps || [],
             text: rule.audioScript || `${rule.label}. ${rule.note || ""}`,
+            title: "شرح صوتي للقاعدة",
+            playLabel: "تشغيل القاعدة",
+            segmentLabel: `قاعدة ${ri + 1}`,
             label: `تسجيل صوتي يشرح قاعدة ${rule.label}`
+          });
+        }
+      });
+
+      // 2. Per-example independent audio player (exact stepTimestamps when provided + red circle!)
+      overlay.querySelectorAll("[data-audio-ex]").forEach((el) => {
+        const parts = String(el.getAttribute("data-audio-ex") || "").split(":");
+        const ri = Number(parts[0]);
+        const ei = Number(parts[1]);
+        const ex = getRuleExamples(mod.id, ri)[ei];
+        if (ex && AUDIO) {
+          const subSteps = (ex.steps || []).map((stp, si) => ({
+            stepId: `m${mod.id}-r${ri}-ex${ei}-s${si}`,
+            text: stp.spoken || `${stp.title}. ${stp.text}`,
+            label: `مثال ${ei + 1} · خطوة ${si + 1}`
+          }));
+          AUDIO.mount(el, {
+            segments: [{
+              stepId: subSteps[0] ? subSteps[0].stepId : "",
+              audioUrl: ex.audioUrl || "",
+              stepTimestamps: ex.stepTimestamps || [],
+              text: `${ex.title}. ${ex.prompt}`,
+              label: `مثال ${ei + 1}`,
+              subSteps
+            }],
+            title: `شرح المثال ${ei + 1} صوتياً`,
+            playLabel: `شرح المثال ${ei + 1}`,
+            compact: true,
+            label: `شرح صوتي لـ ${ex.title}`
+          });
+        }
+      });
+
+      // 3. Integrated sequential player: Rule -> Example 1 (steps 1..3) -> Example 2 (steps 1..3)
+      overlay.querySelectorAll("[data-audio-full-idx]").forEach((el) => {
+        const ri = Number(el.getAttribute("data-audio-full-idx"));
+        const rule = (mod.rules || [])[ri];
+        const examples = getRuleExamples(mod.id, ri);
+        if (rule && examples.length && AUDIO) {
+          const segments = [
+            {
+              stepId: `m${mod.id}-r${ri}-rule`,
+              audioUrl: rule.audioUrl || "",
+              stepTimestamps: rule.stepTimestamps || [],
+              text: rule.audioScript || `${rule.label}. ${rule.note || ""}`,
+              label: "القاعدة"
+            }
+          ];
+          examples.forEach((ex, ei) => {
+            const subSteps = (ex.steps || []).map((stp, si) => ({
+              stepId: `m${mod.id}-r${ri}-ex${ei}-s${si}`,
+              text: (si === 0 ? `${ex.title}. ${ex.prompt}. ` : "") + (stp.spoken || `${stp.title}. ${stp.text}`),
+              label: `مثال ${ei + 1} · خطوة ${si + 1}`
+            }));
+            segments.push({
+              stepId: subSteps[0] ? subSteps[0].stepId : "",
+              audioUrl: ex.audioUrl || "",
+              stepTimestamps: ex.stepTimestamps || [],
+              text: `${ex.title}. ${ex.prompt}`,
+              label: `مثال ${ei + 1}`,
+              subSteps
+            });
+          });
+          AUDIO.mount(el, {
+            segments,
+            title: "الشرح المتكامل (القاعدة ← مثال 1 ← مثال 2)",
+            playLabel: "تشغيل الشرح المتكامل",
+            isFull: true,
+            label: `الشرح الصوتي المتكامل لقاعدة ${rule.label}`
           });
         }
       });
@@ -1052,6 +1194,19 @@
         const cfg = (mod.visualAidConfig && mod.visualAidConfig[vid]) || {};
         VISUALS.mount(vid, el, cfg);
       });
+
+      overlay.querySelectorAll("[data-rule-check]").forEach((btn) => {
+        btn.onclick = () => {
+          const key = btn.getAttribute("data-rule-check") || "";
+          const parts = key.split(":");
+          openRuleCheckModal(Number(parts[0]), Number(parts[1]));
+        };
+      });
+    }
+
+    // Auto-fit all display equations inside their containers (zero horizontal scroll!)
+    if (TEX && typeof TEX.fitAllDisplays === "function") {
+      requestAnimationFrame(() => TEX.fitAllDisplays(overlay));
     }
 
     // Guided Training reveal buttons (Step 3)
@@ -1209,7 +1364,86 @@
     openCheatsheet();
   }
 
+  function openRuleCheckModal(modId, ruleIdx) {
+    stopAudioNow();
+    const key = `${modId}:${ruleIdx}`;
+    const reg = window.MASAR_RULE_CHECKS || {};
+    const item = reg[key];
+    const mod = MODULES.find((m) => m.id === modId);
+    const rule = mod && mod.rules ? mod.rules[ruleIdx] : null;
+    const modal = document.getElementById("rule-check-modal");
+    const titleEl = document.getElementById("rc-title");
+    const bodyEl = document.getElementById("rc-body");
+    if (!item || !modal || !bodyEl) return;
+
+    if (titleEl) {
+      titleEl.textContent = rule ? rule.label : "اختبر نفسك بهذه القاعدة";
+    }
+
+    let selectedIdx = null;
+
+    const renderBody = () => {
+      const optsHtml = (item.options || [])
+        .map((opt, idx) => {
+          let cls = "";
+          if (selectedIdx !== null) {
+            if (idx === item.correctIndex) cls = "is-correct";
+            else if (idx === selectedIdx) cls = "is-wrong";
+          }
+          return `<button type="button" class="quiz-opt ${cls}" data-rc-opt="${idx}">
+            <span>${TEX.renderFormulaOption(opt)}</span>
+            <span style="font-family:var(--font-mono);font-size:0.78rem;color:var(--text-muted)">${idx + 1}</span>
+          </button>`;
+        })
+        .join("");
+
+      const feedbackHtml = selectedIdx !== null
+        ? `<div class="callout ${selectedIdx === item.correctIndex ? "is-success" : "is-error"}" style="margin-top:12px">
+            <span class="callout-label">${selectedIdx === item.correctIndex ? "✓ إجابة صحيحة — ممتاز!" : "✗ ليست الإجابة الصحيحة"}</span>
+            <p>${TEX.renderInlineText(item.explanation)}</p>
+          </div>`
+        : "";
+
+      bodyEl.innerHTML = `
+        <p class="rule-check-prompt">${TEX.renderInlineText(item.prompt)}</p>
+        ${item.formula ? TEX.renderBlock(item.formula) : ""}
+        <div class="quiz-options">${optsHtml}</div>
+        ${feedbackHtml}
+      `;
+
+      bodyEl.querySelectorAll("[data-rc-opt]").forEach((optBtn) => {
+        optBtn.onclick = () => {
+          selectedIdx = Number(optBtn.getAttribute("data-rc-opt"));
+          if (selectedIdx === item.correctIndex) {
+            if (!state.ruleChecksPassed) state.ruleChecksPassed = new Set();
+            state.ruleChecksPassed.add(key);
+            const triggerBtn = document.querySelector(`[data-rule-check="${key}"]`);
+            if (triggerBtn) {
+              triggerBtn.classList.add("is-passed");
+              triggerBtn.innerHTML = `<span aria-hidden="true">✓</span><span>اختبرت نفسك — أعد المحاولة</span>`;
+            }
+          }
+          renderBody();
+        };
+      });
+
+      if (TEX && typeof TEX.fitAllDisplays === "function") {
+        requestAnimationFrame(() => TEX.fitAllDisplays(bodyEl));
+      }
+    };
+
+    modal.hidden = false;
+    renderBody();
+  }
+
+  function closeRuleCheckModal() {
+    stopAudioNow();
+    const modal = document.getElementById("rule-check-modal");
+    if (modal) modal.hidden = true;
+  }
+
   function openCheatsheet() {
+    stopAudioNow();
     state.csOpen = true;
     const drawer = document.getElementById("cheatsheet-drawer");
     if (drawer) {
@@ -1220,6 +1454,7 @@
   }
 
   function closeCheatsheet() {
+    stopAudioNow();
     state.csOpen = false;
     const drawer = document.getElementById("cheatsheet-drawer");
     if (drawer) drawer.hidden = true;
@@ -1288,6 +1523,7 @@
     if (brandMark) brandMark.innerHTML = ROUTE_ICON_SVG;
 
     document.getElementById("brand-btn")?.addEventListener("click", () => {
+      stopAudioNow();
       if (state.activeModuleId !== null) closeModule();
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
@@ -1356,10 +1592,46 @@
 
     document.getElementById("dev-inspector-btn")?.addEventListener("click", openQuickInspect);
 
+    // Expand Equation Zoom Modal (delegated click for any [data-math-expand] button)
+    const openFormulaZoom = (expr) => {
+      const modal = document.getElementById("formula-zoom-modal");
+      const body = document.getElementById("mz-body");
+      if (!modal || !body || !expr) return;
+      body.innerHTML = TEX.renderZoomHtml ? TEX.renderZoomHtml(expr) : TEX.renderBlock(expr);
+      modal.hidden = false;
+    };
+    const closeFormulaZoom = () => {
+      stopAudioNow();
+      const modal = document.getElementById("formula-zoom-modal");
+      if (modal) modal.hidden = true;
+    };
+
+    document.addEventListener("click", (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest("[data-math-expand]") : null;
+      if (btn) {
+        e.stopPropagation();
+        openFormulaZoom(btn.getAttribute("data-math-expand") || "");
+      }
+    });
+    document.getElementById("mz-close-btn")?.addEventListener("click", closeFormulaZoom);
+    document.getElementById("formula-zoom-modal")?.addEventListener("click", (e) => {
+      if (e.target.id === "formula-zoom-modal") closeFormulaZoom();
+    });
+
+    document.getElementById("rc-close-btn")?.addEventListener("click", closeRuleCheckModal);
+    document.getElementById("rc-return-btn")?.addEventListener("click", closeRuleCheckModal);
+    document.getElementById("rule-check-modal")?.addEventListener("click", (e) => {
+      if (e.target.id === "rule-check-modal") closeRuleCheckModal();
+    });
+
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
+        const rc = document.getElementById("rule-check-modal");
+        const mz = document.getElementById("formula-zoom-modal");
         const gm = document.getElementById("generic-modal");
-        if (gm && !gm.hidden) PHASE2.closeModal();
+        if (rc && !rc.hidden) closeRuleCheckModal();
+        else if (mz && !mz.hidden) closeFormulaZoom();
+        else if (gm && !gm.hidden) { stopAudioNow(); PHASE2.closeModal(); }
         else if (state.reviewOpen) closeReviewDrawer();
         else if (state.csOpen) closeCheatsheet();
         else if (state.menuOpen) { state.menuOpen = false; renderHeaderState(); }
@@ -1379,6 +1651,15 @@
       renderModulesGrid();
       if (state.activeModuleId !== null) renderUnitView();
       if (state.csOpen) renderCheatsheetBody();
+      if (TEX && typeof TEX.fitAllDisplays === "function") TEX.fitAllDisplays(document);
+    });
+
+    let resizeTimer = null;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (TEX && typeof TEX.fitAllDisplays === "function") TEX.fitAllDisplays(document);
+      }, 120);
     });
   }
 

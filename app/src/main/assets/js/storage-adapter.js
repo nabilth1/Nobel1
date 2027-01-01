@@ -24,8 +24,16 @@
     devExamUnlock: "masar_dev_exam_unlock",
     stageExams: "masar_stage_exams",
     errorReports: "masar_error_reports",
+    audioSpeed: "masar_audio_speed",
     schemaVersion: "masar_schema_version"
   });
+
+  const VALID_AUDIO_SPEEDS = [0.75, 1, 1.25, 1.5];
+
+  function sanitizeAudioSpeed(v) {
+    const n = Number(v);
+    return VALID_AUDIO_SPEEDS.includes(n) ? n : 1;
+  }
 
   const FONT_MIN = 15;
   const FONT_MAX = 23;
@@ -112,7 +120,8 @@
       reviewMarks: {},
       devExamUnlock: false,
       stageExams: {},
-      errorReports: []
+      errorReports: [],
+      audioSpeed: 1
     };
   }
 
@@ -138,7 +147,8 @@
       stageExams: safeReadJson(KEYS.stageExams, {}),
       errorReports: Array.isArray(safeReadJson(KEYS.errorReports, []))
         ? safeReadJson(KEYS.errorReports, [])
-        : []
+        : [],
+      audioSpeed: sanitizeAudioSpeed(localStorage.getItem(KEYS.audioSpeed))
     };
 
     if (!state.guidedState || typeof state.guidedState !== "object" || Array.isArray(state.guidedState)) {
@@ -197,6 +207,7 @@
     if ("devExamUnlock" in s) safeWrite(KEYS.devExamUnlock, s.devExamUnlock ? "1" : "0");
     if ("stageExams" in s) safeWrite(KEYS.stageExams, s.stageExams || {});
     if ("errorReports" in s) safeWrite(KEYS.errorReports, Array.isArray(s.errorReports) ? s.errorReports : []);
+    if ("audioSpeed" in s) safeWrite(KEYS.audioSpeed, String(sanitizeAudioSpeed(s.audioSpeed)));
     safeWrite(KEYS.schemaVersion, String(SCHEMA_VERSION));
     return true;
   }
@@ -255,7 +266,8 @@
       reviewMarks: sanitizeReviewMarks(payload.reviewMarks),
       devExamUnlock: typeof payload.devExamUnlock === "boolean" ? payload.devExamUnlock : undefined,
       stageExams: payload.stageExams && typeof payload.stageExams === "object" && !Array.isArray(payload.stageExams) ? payload.stageExams : {},
-      errorReports: Array.isArray(payload.errorReports) ? payload.errorReports : []
+      errorReports: Array.isArray(payload.errorReports) ? payload.errorReports : [],
+      audioSpeed: payload.audioSpeed != null ? sanitizeAudioSpeed(payload.audioSpeed) : undefined
     };
     return { ok: true, data: clean, exportedAt: raw.exportedAt || null, fileVer };
   }
@@ -271,7 +283,8 @@
         ...createEmptyState(),
         ...incoming,
         dark: incoming.dark !== undefined ? incoming.dark : current.dark,
-        fontSize: incoming.fontSize !== undefined ? incoming.fontSize : current.fontSize
+        fontSize: incoming.fontSize !== undefined ? incoming.fontSize : current.fontSize,
+        audioSpeed: incoming.audioSpeed !== undefined ? incoming.audioSpeed : current.audioSpeed
       };
       saveState(merged);
       return { ok: true, mode: "replace", state: merged };
@@ -336,7 +349,8 @@
       reviewMarks: mergedReviewMarks,
       devExamUnlock: incoming.devExamUnlock !== undefined ? incoming.devExamUnlock : current.devExamUnlock,
       stageExams: mergedStageExams,
-      errorReports: mergedReports
+      errorReports: mergedReports,
+      audioSpeed: incoming.audioSpeed !== undefined ? incoming.audioSpeed : current.audioSpeed
     };
     saveState(merged);
     return { ok: true, mode: "merge", state: merged };

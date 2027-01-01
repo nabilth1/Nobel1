@@ -140,6 +140,35 @@
   <!-- Generic Modal Host (Backup/Restore, Error Reporting, Quick Inspect) -->
   <div class="modal-backdrop" id="generic-modal" role="dialog" aria-modal="true" hidden></div>
 
+  <!-- Expand Equation Horizontal Zoom Modal -->
+  <div class="math-zoom-backdrop" id="formula-zoom-modal" role="dialog" aria-modal="true" aria-label="توسيع المعادلة" hidden>
+    <div class="math-zoom-card">
+      <div class="math-zoom-head">
+        <strong style="font-size:0.95rem">عرض المعادلة بالحجم الكامل</strong>
+        <button type="button" class="hdr-menu-btn" id="mz-close-btn" aria-label="إغلاق نافذة المعادلة">✕</button>
+      </div>
+      <p class="math-zoom-hint">اسحب يميناً أو يساراً عند الحاجة للمعادلات الطويلة.</p>
+      <div class="math-zoom-body" id="mz-body"></div>
+    </div>
+  </div>
+
+  <!-- Rule Quick Check Modal (One exercise per rule before Pitfalls) -->
+  <div class="rule-check-backdrop" id="rule-check-modal" role="dialog" aria-modal="true" aria-label="اختبر نفسك بهذه القاعدة" hidden>
+    <div class="rule-check-card">
+      <div class="rule-check-head">
+        <div>
+          <span class="rule-check-kicker">تمرين سريع على القاعدة</span>
+          <h3 class="rule-check-title" id="rc-title">اختبر نفسك</h3>
+        </div>
+        <button type="button" class="hdr-menu-btn" id="rc-close-btn" aria-label="إغلاق التمرين السريع">✕</button>
+      </div>
+      <div class="rule-check-body" id="rc-body"></div>
+      <div class="rule-check-foot">
+        <button type="button" class="btn btn-primary" id="rc-return-btn">العودة إلى المسار الخطي</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Active Exam Warning Dialog -->
   <div class="dialog-backdrop" id="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="dlg-title" hidden>
     <div class="dialog-box">
@@ -162,6 +191,8 @@
   <script defer src="js/app-config.js"></script>
   <script defer src="js/storage-adapter.js"></script>
   <script defer src="js/math-data.js"></script>
+  <script defer src="js/rule-examples-data.js"></script>
+  <script defer src="js/rule-checks-data.js"></script>
   <script defer src="js/math-tex.js"></script>
   <script defer src="js/math-eval.js"></script>
   <script defer src="js/audio-player.js"></script>

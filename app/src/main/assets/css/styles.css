@@ -166,24 +166,49 @@ button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
 }
 
 .math-display {
-  display: block;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 18px;
   width: 100%;
+  max-width: 100%;
   direction: ltr;
   unicode-bidi: isolate;
   text-align: center;
-  overflow-x: auto;
-  overflow-y: hidden;
-  -webkit-overflow-scrolling: touch;
-  padding: 16px 14px;
-  margin: 18px 0;
+  overflow: hidden;
+  padding: 14px 10px;
+  margin: 14px 0;
   background: var(--surface-subtle);
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
 }
 
+.math-seg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  font-size: clamp(0.82em, 3.3vw, 1.08em);
+  line-height: 1.4;
+}
+
+.math-display-wrap .math-seg {
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.math-display .katex {
+  font-size: 1em !important;
+  max-width: 100%;
+}
+
 .math-display .katex-display {
   margin: 0 !important;
   padding: 2px 0;
+  overflow: visible !important;
 }
 
 .math-display-mixed {
@@ -2959,6 +2984,531 @@ html.dark .resume-banner-cta {
     display: none !important;
   }
 }
+
+/* =====================================================================
+ * Phase 5: Rule Worked Examples (2 per rule), Integrated Sequence Player
+ *          & Pulsing Red Active-Step Circle (ZERO PURPLE)
+ * ===================================================================== */
+
+.rule-block-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.rule-head-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rule-step-dot {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border: 1.5px solid var(--accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 800;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.rule-examples-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-inline-start: 10px;
+  border-inline-start: 3px solid var(--border-strong);
+}
+
+.rule-example-card {
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rule-ex-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rule-ex-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--accent-text);
+}
+
+.rule-ex-prompt {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.rule-ex-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rule-ex-step {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid transparent;
+  background: var(--surface-subtle);
+  transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.rule-ex-step .step-num {
+  position: relative;
+  flex-shrink: 0;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.rule-ex-step .step-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.rule-ex-step .math-display {
+  margin: 8px 0 2px;
+  padding: 10px 8px;
+  background: var(--surface);
+}
+
+/* Integrated Full Sequence Player ("تشغيل الشرح المتكامل") */
+.full-seq-mount {
+  margin-top: 8px;
+}
+
+.ap-wrap.is-full-seq .ap-bar {
+  background: var(--amber-tint);
+  border-color: rgba(217, 119, 6, 0.42);
+}
+
+.ap-play-btn.is-full-btn {
+  background: var(--amber);
+  border-color: var(--amber-strong);
+  color: #FFFFFF;
+}
+
+html.dark .ap-play-btn.is-full-btn {
+  color: #0B1220;
+}
+
+.ap-play-btn.is-full-btn:hover {
+  background: var(--amber-strong);
+}
+
+.ap-wrap.is-compact .ap-bar {
+  padding: 8px 10px;
+  background: var(--surface-subtle);
+}
+
+/* Pulsing RED Circle Highlight on Currently Spoken Rule / Step */
+@keyframes redPulseRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.65);
+  }
+  70% {
+    box-shadow: 0 0 0 11px rgba(220, 38, 38, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
+  }
+}
+
+.rule-row.is-audio-active,
+.rule-ex-step.is-audio-active {
+  border-color: #DC2626 !important;
+  background: var(--error-soft) !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.14);
+}
+
+.rule-row.is-audio-active .rule-step-dot,
+.rule-ex-step.is-audio-active .step-num {
+  background: #DC2626 !important;
+  border-color: #B91C1C !important;
+  color: #FFFFFF !important;
+  transform: scale(1.12);
+  animation: redPulseRing 1.35s ease-out infinite;
+}
+
+html.dark .rule-row.is-audio-active,
+html.dark .rule-ex-step.is-audio-active {
+  border-color: #EF4444 !important;
+  background: rgba(185, 28, 28, 0.22) !important;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.22);
+}
+
+html.dark .rule-row.is-audio-active .rule-step-dot,
+html.dark .rule-ex-step.is-audio-active .step-num {
+  background: #EF4444 !important;
+  border-color: #FCA5A5 !important;
+  color: #0B1220 !important;
+}
+
+@media (max-width: 480px) {
+  .rule-examples-wrap {
+    padding-inline-start: 6px;
+  }
+  .rule-example-card {
+    padding: 12px;
+  }
+  .rule-ex-step {
+    padding: 9px 10px;
+    gap: 9px;
+  }
+}
+
+/* =====================================================================
+ * Phase 6: Expand Equation Button & Modal, Replay Step & Quiet Fallback Note
+ * ZERO PURPLE — Warm Ivory / Deep Midnight Navy tokens
+ * ===================================================================== */
+
+.math-display {
+  position: relative;
+  padding-inline: 36px 12px;
+}
+
+.math-expand-btn {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.82;
+  transition: opacity 0.14s ease, color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.math-expand-btn:hover,
+.math-expand-btn:focus-visible {
+  opacity: 1;
+  color: var(--accent-text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Temporary Horizontal Equation Zoom Modal */
+.math-zoom-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: rgba(11, 18, 32, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.math-zoom-backdrop[hidden] {
+  display: none !important;
+}
+
+.math-zoom-card {
+  width: min(100%, 860px);
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.math-zoom-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.math-zoom-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.math-zoom-body {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 20px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  text-align: center;
+}
+
+.math-zoom-canvas {
+  display: inline-block;
+  direction: ltr;
+  unicode-bidi: isolate;
+  white-space: nowrap;
+}
+
+.math-zoom-canvas .katex {
+  font-size: 1.42em !important;
+}
+
+/* Replay Single Step Button alongside Play/Stop */
+.ap-btns-group {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ap-replay-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 44px;
+  padding: 6px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.ap-replay-btn:hover,
+.ap-replay-btn:focus-visible {
+  border-color: var(--error);
+  color: var(--error);
+  background: var(--error-soft);
+}
+
+/* Single Quiet Footer Note for Speech Fallback */
+.audio-quiet-footer {
+  margin: 4px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px dashed var(--border);
+}
+
+@media (max-width: 480px) {
+  .ap-btns-group {
+    width: 100%;
+  }
+  .ap-btns-group .ap-play-btn {
+    flex: 1 1 auto;
+  }
+  .ap-btns-group .ap-replay-btn {
+    flex: 0 0 auto;
+  }
+}
+
+@media print {
+  .math-expand-btn,
+  #formula-zoom-modal,
+  #rule-check-modal,
+  .rule-quick-check-bar,
+  .ap-progress-track,
+  .audio-quiet-footer,
+  .ap-replay-btn {
+    display: none !important;
+  }
+}
+
+/* =====================================================================
+ * Phase 7: Slim Audio Progress Bar & Rule Quick Check Button/Modal
+ * ZERO PURPLE — Warm Ivory / Deep Midnight Navy tokens
+ * ===================================================================== */
+
+.ap-progress-track {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  margin-top: 2px;
+}
+
+.ap-progress-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.14s linear, background-color 0.18s ease;
+}
+
+.ap-progress-fill.is-step-mode {
+  background: var(--error);
+}
+
+.rule-quick-check-bar {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: 10px;
+}
+
+.btn-rule-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+}
+
+.btn-rule-check:hover,
+.btn-rule-check:focus-visible {
+  background: var(--accent);
+  color: #FFFFFF;
+}
+
+.btn-rule-check:active {
+  transform: scale(0.98);
+}
+
+.btn-rule-check.is-passed {
+  border-color: var(--success);
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.btn-rule-check.is-passed:hover,
+.btn-rule-check.is-passed:focus-visible {
+  background: var(--success);
+  color: #FFFFFF;
+}
+
+/* Rule Quick Check Modal */
+.rule-check-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 145;
+  background: rgba(11, 18, 32, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.rule-check-backdrop[hidden] {
+  display: none !important;
+}
+
+.rule-check-card {
+  width: min(100%, 620px);
+  max-height: 88vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.rule-check-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rule-check-kicker {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent-text);
+  margin-bottom: 2px;
+}
+
+.rule-check-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.rule-check-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rule-check-prompt {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.rule-check-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+@media (max-width: 480px) {
+  .btn-rule-check {
+    width: 100%;
+  }
+  .rule-check-foot .btn {
+    width: 100%;
+  }
+}
+
+
 
 
 
