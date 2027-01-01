@@ -2,8 +2,11 @@
 
 /*
  * Rule Audio Player (HTML5 <audio> with Arabic Web Speech API fallback)
- * Supports Play/Pause/Stop + Reading Speed (0.75x, 1x, 1.25x, 1.5x).
- * Zero external paid TTS APIs.
+ * - Uses native HTML5 <audio> element when rule.audioUrl is provided.
+ * - Falls back automatically to Arabic speechSynthesis with a gentle notice
+ *   when no audioUrl is configured or if the audio file fails to load/play.
+ * - Supports Play/Stop + Reading Speed (0.75x, 1x, 1.25x, 1.5x).
+ * - Zero external paid TTS APIs.
  */
 (function () {
   let activeStopFn = null;
@@ -72,6 +75,14 @@
       .trim();
   }
 
+  function escapeAttr(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  }
+
   function pickArabicVoice() {
     if (!("speechSynthesis" in window)) return null;
     const voices = window.speechSynthesis.getVoices() || [];
@@ -83,30 +94,44 @@
 
   function mount(container, opts) {
     const options = opts || {};
-    const audioUrl = options.audioUrl || "";
+    const audioUrl = String(options.audioUrl || "").trim();
+    const hasCustomAudio = audioUrl.length > 0;
     const scriptText = sanitizeForSpeech(options.text || "");
     const label = options.label || "تسجيل صوتي لشرح القاعدة";
 
     let rate = 1;
     let isPlaying = false;
-    let audioEl = null;
+    let failedNative = false;
+
+    const initialBadge = hasCustomAudio ? "تسجيل صوتي أصلي" : "قراءة بديلة";
+    const initialStatus = hasCustomAudio ? "ملف صوتي جاهز للتشغيل" : "قراءة صوتية عربية تلقائية";
+    const initialNote = hasCustomAudio
+      ? ""
+      : "لم يُرفق ملف صوتي مسجّل لهذه القاعدة بعد — تعمل القراءة الآلية العربية كبديل.";
 
     container.innerHTML = `
-      <div class="ap-bar" role="group" aria-label="${label}">
-        <button type="button" class="ap-play-btn" data-ap-play aria-label="تشغيل أو إيقاف الشرح الصوتي">
-          <span class="ap-icon" aria-hidden="true">▶</span>
-          <span class="ap-play-txt">تشغيل الشرح</span>
-        </button>
-        <div class="ap-meta">
-          <span class="ap-title">شرح صوتي للقاعدة</span>
-          <span class="ap-status" data-ap-status>${audioUrl ? "ملف صوتي جاهز" : "قراءة صوتية عربية"}</span>
+      <div class="ap-wrap">
+        <div class="ap-bar" role="group" aria-label="${escapeAttr(label)}">
+          <button type="button" class="ap-play-btn" data-ap-play aria-label="تشغيل أو إيقاف الشرح الصوتي">
+            <span class="ap-icon" aria-hidden="true">▶</span>
+            <span class="ap-play-txt">تشغيل الشرح</span>
+          </button>
+          <div class="ap-meta">
+            <div class="ap-title-row">
+              <span class="ap-title">شرح صوتي للقاعدة</span>
+              <span class="ap-source-badge ${hasCustomAudio ? "is-native" : "is-fallback"}" data-ap-badge>${initialBadge}</span>
+            </div>
+            <span class="ap-status" data-ap-status>${initialStatus}</span>
+          </div>
+          <div class="ap-speed-wrap" aria-label="سرعة القراءة">
+            <button type="button" class="ap-speed-btn" data-ap-speed="0.75">0.75×</button>
+            <button type="button" class="ap-speed-btn is-active" data-ap-speed="1">1×</button>
+            <button type="button" class="ap-speed-btn" data-ap-speed="1.25">1.25×</button>
+            <button type="button" class="ap-speed-btn" data-ap-speed="1.5">1.5×</button>
+          </div>
         </div>
-        <div class="ap-speed-wrap" aria-label="سرعة القراءة">
-          <button type="button" class="ap-speed-btn" data-ap-speed="0.75">0.75×</button>
-          <button type="button" class="ap-speed-btn is-active" data-ap-speed="1">1×</button>
-          <button type="button" class="ap-speed-btn" data-ap-speed="1.25">1.25×</button>
-          <button type="button" class="ap-speed-btn" data-ap-speed="1.5">1.5×</button>
-        </div>
+        ${hasCustomAudio ? `<audio class="ap-html-audio" data-ap-audio preload="none" src="${escapeAttr(audioUrl)}"></audio>` : ""}
+        <div class="ap-fallback-note" data-ap-note ${initialNote ? "" : "hidden"}>${initialNote}</div>
       </div>
     `;
 
@@ -114,6 +139,9 @@
     const iconEl = container.querySelector(".ap-icon");
     const txtEl = container.querySelector(".ap-play-txt");
     const statusEl = container.querySelector("[data-ap-status]");
+    const badgeEl = container.querySelector("[data-ap-badge]");
+    const noteEl = container.querySelector("[data-ap-note]");
+    const audioEl = container.querySelector("[data-ap-audio]");
 
     function setPlayingState(playing, msg) {
       isPlaying = playing;
@@ -121,6 +149,19 @@
       iconEl.textContent = playing ? "■" : "▶";
       txtEl.textContent = playing ? "إيقاف" : "تشغيل الشرح";
       if (msg) statusEl.textContent = msg;
+    }
+
+    function showFallbackBadge(reasonText, isError) {
+      if (badgeEl) {
+        badgeEl.textContent = "قراءة بديلة";
+        badgeEl.classList.remove("is-native");
+        badgeEl.classList.add("is-fallback");
+      }
+      if (noteEl && reasonText) {
+        noteEl.textContent = reasonText;
+        noteEl.classList.toggle("is-warn", !!isError);
+        noteEl.hidden = false;
+      }
     }
 
     function stopSelf() {
@@ -133,36 +174,55 @@
       if ("speechSynthesis" in window) {
         try { window.speechSynthesis.cancel(); } catch (_e) {}
       }
-      setPlayingState(false, audioUrl ? "ملف صوتي جاهز" : "جاهز للتشغيل");
+      const idleMsg = hasCustomAudio && !failedNative
+        ? "ملف صوتي جاهز للتشغيل"
+        : "جاهز للقراءة البديلة";
+      setPlayingState(false, idleMsg);
+    }
+
+    if (audioEl) {
+      audioEl.addEventListener("ended", () => {
+        if (activeStopFn === stopSelf) activeStopFn = null;
+        if (activeHtmlAudio === audioEl) activeHtmlAudio = null;
+        setPlayingState(false, "انتهى التسجيل الصوتي");
+      });
+      audioEl.addEventListener("error", () => {
+        if (!isPlaying) return;
+        failedNative = true;
+        showFallbackBadge("تعذّر تحميل الملف الصوتي — تم التحويل تلقائياً إلى القراءة الآلية العربية.", true);
+        startSpeechFallback();
+      });
     }
 
     function startPlayback() {
       stopAll();
       activeStopFn = stopSelf;
 
-      if (audioUrl) {
-        if (!audioEl) {
-          audioEl = new Audio(audioUrl);
-          audioEl.onended = () => {
-            if (activeStopFn === stopSelf) activeStopFn = null;
-            setPlayingState(false, "انتهى التسجيل");
-          };
-          audioEl.onerror = () => {
-            startSpeechFallback();
-          };
-        }
+      if (audioEl && !failedNative) {
         audioEl.playbackRate = rate;
         activeHtmlAudio = audioEl;
-        setPlayingState(true, `جاري التشغيل (${rate}×)`);
-        audioEl.play().catch(() => startSpeechFallback());
+        setPlayingState(true, `جاري تشغيل التسجيل (${rate}×)`);
+        const playPromise = audioEl.play();
+        if (playPromise && typeof playPromise.catch === "function") {
+          playPromise.catch(() => {
+            failedNative = true;
+            if (activeHtmlAudio === audioEl) activeHtmlAudio = null;
+            showFallbackBadge("تعذّر تشغيل الملف الصوتي — تم التحويل تلقائياً إلى القراءة الآلية العربية.", true);
+            startSpeechFallback();
+          });
+        }
         return;
+      }
+
+      if (!hasCustomAudio) {
+        showFallbackBadge("لم يُرفق ملف صوتي مسجّل لهذه القاعدة بعد — تعمل القراءة الآلية العربية كبديل.", false);
       }
       startSpeechFallback();
     }
 
     function startSpeechFallback() {
       if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-        setPlayingState(false, "المتصفح لا يدعم القراءة الصوتية");
+        setPlayingState(false, "المتصفح لا يدعم القراءة الصوتية التلقائية");
         return;
       }
       if (!scriptText) {
@@ -175,17 +235,17 @@
       const arVoice = pickArabicVoice();
       if (arVoice) utter.voice = arVoice;
 
-      utter.onstart = () => setPlayingState(true, `جاري القراءة (${rate}×)`);
+      utter.onstart = () => setPlayingState(true, `قراءة بديلة (${rate}×)`);
       utter.onend = () => {
         if (activeStopFn === stopSelf) activeStopFn = null;
-        setPlayingState(false, "انتهت القراءة");
+        setPlayingState(false, "انتهت القراءة البديلة");
       };
       utter.onerror = () => {
         if (activeStopFn === stopSelf) activeStopFn = null;
         setPlayingState(false, "تعذّر تشغيل الصوت");
       };
 
-      setPlayingState(true, `جاري القراءة (${rate}×)`);
+      setPlayingState(true, `قراءة بديلة (${rate}×)`);
       window.speechSynthesis.speak(utter);
     }
 
@@ -203,10 +263,10 @@
         rate = Number(btn.getAttribute("data-ap-speed") || 1);
         container.querySelectorAll("[data-ap-speed]").forEach((b) => b.classList.toggle("is-active", b === btn));
         if (audioEl) audioEl.playbackRate = rate;
-        if (isPlaying && !audioUrl) {
+        if (isPlaying && (!audioEl || failedNative)) {
           startPlayback();
         } else if (isPlaying) {
-          statusEl.textContent = `جاري التشغيل (${rate}×)`;
+          statusEl.textContent = `جاري تشغيل التسجيل (${rate}×)`;
         }
       };
     });

@@ -233,9 +233,78 @@
     });
   }
 
+  function openQuickInspectModal(ctx, hooks) {
+    const info = ctx || {};
+    const modules = Array.isArray(info.modules) ? info.modules : [];
+    const totalRules = modules.reduce((s, m) => s + ((m.rules && m.rules.length) || 0), 0);
+    const rulesWithAudioUrl = modules.reduce(
+      (s, m) => s + ((m.rules || []).filter((r) => String(r.audioUrl || "").trim().length > 0).length),
+      0
+    );
+    const unlocked = !!info.devExamUnlock;
+
+    const host = showModal(`
+      <div class="modal-head">
+        <div>
+          <h3 class="modal-title">🛠 وضع الفحص السريع</h3>
+          <p style="font-size:0.78rem;color:var(--text-muted)">أداة مخصصة لمراجعة الوحدات والامتحانات والتسجيلات الصوتية.</p>
+        </div>
+        <button type="button" class="hdr-menu-btn" data-m-close aria-label="إغلاق">✕</button>
+      </div>
+
+      <section class="section-block">
+        <div class="qi-toggle-card ${unlocked ? "is-active" : ""}">
+          <div class="qi-toggle-meta">
+            <strong>فتح الامتحان يدوياً للمراجعة</strong>
+            <span style="font-size:0.8rem;color:var(--text-muted)">عند التفعيل يمكنك دخول محطة «رابعاً — الامتحان» في أي وحدة فوراً دون انتظار إنهاء التمارين.</span>
+          </div>
+          <button type="button" class="btn ${unlocked ? "btn-amber" : "btn-primary"}" id="qi-toggle-unlock">
+            ${unlocked ? "تعطيل الفتح اليدوي" : "تفعيل الفتح اليدوي"}
+          </button>
+        </div>
+      </section>
+
+      <section class="section-block">
+        <strong style="font-size:0.88rem">حالة المحتوى والصوت</strong>
+        <div class="qi-stats-grid">
+          <div class="qi-stat"><span class="qi-stat-val">${modules.length}</span><span class="qi-stat-lbl">وحدة</span></div>
+          <div class="qi-stat"><span class="qi-stat-val">${totalRules}</span><span class="qi-stat-lbl">قاعدة</span></div>
+          <div class="qi-stat"><span class="qi-stat-val">${rulesWithAudioUrl} / ${totalRules}</span><span class="qi-stat-lbl">ملفات صوت مرفقة</span></div>
+          <div class="qi-stat"><span class="qi-stat-val">${info.reviewCount || 0}</span><span class="qi-stat-lbl">للمراجعة</span></div>
+        </div>
+        <p style="font-size:0.78rem;color:var(--text-muted)">
+          KaTeX: <strong>${info.katexLoaded ? "مفعّل" : "وضع بديل"}</strong> · القراءة الصوتية البديلة: <strong>${info.speechSupported ? "مدعومة" : "غير مدعومة"}</strong>
+        </p>
+      </section>
+
+      <section class="section-block">
+        <strong style="font-size:0.88rem">انتقال سريع لامتحان وحدة</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <select class="field-select" id="qi-mod-select" style="flex:1;min-width:180px">
+            ${modules.map((m) => `<option value="${m.id}">${String(m.id).padStart(2, "0")} — ${TEX().escapeHtml(m.title)}</option>`).join("")}
+          </select>
+          <button type="button" class="btn btn-outline" id="qi-jump-exam-btn">فتح الامتحان</button>
+        </div>
+      </section>
+    `);
+
+    host.querySelector("[data-m-close]").onclick = closeModal;
+    host.querySelector("#qi-toggle-unlock").onclick = () => {
+      const next = !unlocked;
+      if (hooks && hooks.onToggleExamUnlock) hooks.onToggleExamUnlock(next);
+      openQuickInspectModal({ ...info, devExamUnlock: next }, hooks);
+    };
+    host.querySelector("#qi-jump-exam-btn").onclick = () => {
+      const modId = Number(host.querySelector("#qi-mod-select").value);
+      closeModal();
+      if (hooks && hooks.onOpenUnitExam) hooks.onOpenUnitExam(modId);
+    };
+  }
+
   window.MASAR_PHASE2 = {
     openBackupModal,
     openReportModal,
+    openQuickInspectModal,
     closeModal
   };
 })();

@@ -31,9 +31,18 @@
       </button>
 
       <div class="header-actions">
+        <button type="button" class="hdr-resume-btn" id="hdr-resume-btn" aria-label="استئناف من حيث توقفت" hidden>
+          <span aria-hidden="true">↩</span>
+          <span class="hdr-btn-label">استئناف</span>
+        </button>
+        <button type="button" class="hdr-review-btn" id="hdr-review-btn" aria-label="قائمة للمراجعة لاحقاً">
+          <span aria-hidden="true">🔖</span>
+          <span class="hdr-btn-label">للمراجعة</span>
+          <span class="hdr-count-badge" id="hdr-review-count" hidden>0</span>
+        </button>
         <button type="button" class="hdr-cheatsheet-btn" id="hdr-cheatsheet-btn" aria-label="ملخص قوانين الامتحان">
           <span aria-hidden="true">⚡</span>
-          <span class="cs-btn-label">ملخص قوانين الامتحان</span>
+          <span class="cs-btn-label">ملخص القوانين</span>
         </button>
         <button type="button" class="hdr-menu-btn" id="hdr-menu-btn" aria-label="الإعدادات">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
@@ -46,7 +55,7 @@
     </div>
   </header>
 
-  <!-- Quick Access Popover Menu (Theme, [A-]/[A+], Backup, Cheatsheet) -->
+  <!-- Quick Access Popover Menu (Theme, [A-]/[A+], Backup, Cheatsheet, Quick Inspect) -->
   <div class="quick-menu-backdrop" id="quick-menu-backdrop" hidden></div>
   <div class="quick-menu" id="quick-menu" role="menu" aria-label="إعدادات سريعة" hidden>
     <div class="qm-row">
@@ -60,11 +69,13 @@
     <button type="button" class="qm-full-btn is-neutral" id="qm-theme-btn">تبديل السمة</button>
     <button type="button" class="qm-full-btn is-neutral" id="qm-backup-btn">حفظ ونقل التقدّم (JSON)</button>
     <button type="button" class="qm-full-btn is-amber" id="qm-cheatsheet-btn">⚡ ملخص قوانين الامتحان</button>
+    <button type="button" class="qm-full-btn is-neutral" id="qm-dev-btn">🛠 وضع الفحص السريع</button>
   </div>
 
   <!-- Main Clean 20-Unit Home Grid -->
   <main class="main-wrap">
     <section class="hero-band">
+      <div class="resume-banner" id="resume-banner" hidden></div>
       <div class="progress-strip" id="progress-strip" aria-live="polite"></div>
     </section>
 
@@ -86,6 +97,20 @@
 
   <!-- Fullscreen Sequential Unit View Overlay (NO Top Tab Bar!) -->
   <div class="lesson-overlay" id="lesson-overlay" role="dialog" aria-modal="true" hidden></div>
+
+  <!-- Integrated Review Later Drawer -->
+  <div class="drawer-backdrop" id="review-drawer" role="dialog" aria-modal="true" aria-label="قائمة للمراجعة لاحقاً" hidden>
+    <div class="drawer-panel">
+      <div class="drawer-head">
+        <div>
+          <h2 style="font-size:1.12rem;font-weight:800">🔖 للمراجعة لاحقاً</h2>
+          <p style="font-size:0.78rem;color:var(--text-muted)">افتح أي وحدة أو محطة معلّمة مباشرة قبل الامتحان.</p>
+        </div>
+        <button type="button" class="hdr-menu-btn" id="rv-close-btn" aria-label="إغلاق قائمة المراجعة">✕</button>
+      </div>
+      <div class="drawer-body" id="rv-body"></div>
+    </div>
+  </div>
 
   <!-- Permanent Data-Driven Exam Cheatsheet Drawer (Print-Ready A4) -->
   <div class="drawer-backdrop" id="cheatsheet-drawer" role="dialog" aria-modal="true" aria-label="ملخص قوانين الامتحان" hidden>
@@ -112,7 +137,7 @@
     </div>
   </div>
 
-  <!-- Generic Modal Host (Backup/Restore, Error Reporting) -->
+  <!-- Generic Modal Host (Backup/Restore, Error Reporting, Quick Inspect) -->
   <div class="modal-backdrop" id="generic-modal" role="dialog" aria-modal="true" hidden></div>
 
   <!-- Active Exam Warning Dialog -->

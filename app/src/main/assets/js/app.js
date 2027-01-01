@@ -37,6 +37,9 @@
       guidedState: saved.guidedState,
       examAttempts: saved.examAttempts,
       stepProgress: saved.stepProgress || {}, // { [moduleId]: 0..4 }
+      lastLocation: saved.lastLocation || null, // { moduleId, step, ts }
+      reviewMarks: saved.reviewMarks || {}, // { [moduleId]: { step, ts } }
+      devExamUnlock: !!saved.devExamUnlock,
 
       searchQuery: "",
 
@@ -45,6 +48,9 @@
       activeStep: "explain", // explain | pitfalls | train | exam
       examSubmitted: false,
       quizSelected: null,
+
+      // Review later drawer
+      reviewOpen: false,
 
       // Cheatsheet drawer
       csOpen: false,
@@ -71,7 +77,10 @@
       needsReviewIds: state.needsReviewIds,
       guidedState: state.guidedState,
       examAttempts: state.examAttempts,
-      stepProgress: state.stepProgress
+      stepProgress: state.stepProgress,
+      lastLocation: state.lastLocation,
+      reviewMarks: state.reviewMarks,
+      devExamUnlock: state.devExamUnlock
     });
   }
 
@@ -160,9 +169,37 @@
     </svg>
   `;
 
+  function getValidLastLocation() {
+    const loc = state.lastLocation;
+    if (!loc || !STEP_ORDER.includes(loc.step)) return null;
+    const mod = MODULES.find((m) => m.id === loc.moduleId);
+    if (!mod) return null;
+    return { mod, step: loc.step, stepTitle: STEP_TITLES[loc.step] };
+  }
+
   function renderHeaderState() {
     const betaEl = document.getElementById("beta-badge");
     if (betaEl) betaEl.hidden = !CONFIG.IS_BETA;
+
+    const resumeInfo = getValidLastLocation();
+    const hdrResumeBtn = document.getElementById("hdr-resume-btn");
+    if (hdrResumeBtn) {
+      hdrResumeBtn.hidden = !resumeInfo;
+      if (resumeInfo) {
+        hdrResumeBtn.setAttribute(
+          "aria-label",
+          `استئناف من حيث توقفت: ${resumeInfo.mod.title} — ${resumeInfo.stepTitle}`
+        );
+        hdrResumeBtn.title = `${resumeInfo.mod.title} · ${resumeInfo.stepTitle}`;
+      }
+    }
+
+    const revCountEl = document.getElementById("hdr-review-count");
+    const revCount = state.needsReviewIds.size;
+    if (revCountEl) {
+      revCountEl.textContent = String(revCount);
+      revCountEl.hidden = revCount === 0;
+    }
 
     const fontEl = document.getElementById("qm-font-val");
     if (fontEl) fontEl.textContent = state.fontSize + "px";
@@ -180,10 +217,36 @@
     }
 
     const devBtn = document.getElementById("dev-inspector-btn");
-    if (devBtn) devBtn.hidden = !isDevMode;
+    if (devBtn) devBtn.hidden = !(isDevMode || state.devExamUnlock);
+  }
+
+  function renderResumeBanner() {
+    const banner = document.getElementById("resume-banner");
+    if (!banner) return;
+    const info = getValidLastLocation();
+    if (!info) {
+      banner.hidden = true;
+      banner.innerHTML = "";
+      return;
+    }
+    banner.hidden = false;
+    banner.innerHTML = `
+      <button type="button" class="resume-banner-btn" id="resume-banner-btn">
+        <span class="resume-banner-icon" aria-hidden="true">↩</span>
+        <span class="resume-banner-meta">
+          <span class="resume-banner-eyebrow">استئناف من حيث توقفت</span>
+          <span class="resume-banner-title">${TEX.escapeHtml(info.mod.title)}</span>
+          <span class="resume-banner-sub">${info.stepTitle}</span>
+        </span>
+        <span class="resume-banner-cta" aria-hidden="true">متابعة ←</span>
+      </button>
+    `;
+    const btn = banner.querySelector("#resume-banner-btn");
+    if (btn) btn.onclick = resumeLastLocation;
   }
 
   function renderProgressStrip() {
+    renderResumeBanner();
     const container = document.getElementById("progress-strip");
     if (!container) return;
     const total = MODULES.length;
@@ -249,6 +312,11 @@
     activeKeypad = null;
   }
 
+  function recordLastLocation(modId, stepName) {
+    if (!STEP_ORDER.includes(stepName)) return;
+    state.lastLocation = { moduleId: modId, step: stepName, ts: Date.now() };
+  }
+
   function markStepReached(modId, stepName) {
     const idx = STEP_ORDER.indexOf(stepName) + 1; // 1..4
     const cur = Number(state.stepProgress[modId] || 0);
@@ -256,19 +324,57 @@
       state.stepProgress[modId] = idx;
     }
     state.inProgressIds.add(modId);
+    recordLastLocation(modId, stepName);
     persistAll();
   }
 
-  function openModule(id) {
+  function getExamLockStatus(mod) {
+    const totalEx = mod && Array.isArray(mod.guidedExercises) ? mod.guidedExercises.length : 5;
+    let exDone = 0;
+    for (let i = 0; i < totalEx; i++) {
+      if (Number(state.guidedState[`${mod.id}:${i}`] || 0) >= 4) exDone++;
+    }
+    const reachedStep = Number(state.stepProgress[mod.id] || 0);
+    const foundationDone = reachedStep >= 1;
+    const pitfallsDone = reachedStep >= 2;
+    const trainDone = reachedStep >= 3 && exDone >= totalEx;
+    const alreadyAttempted = state.completedIds.has(mod.id) || !!state.examAttempts[mod.id];
+    const naturalUnlocked = (foundationDone && pitfallsDone && trainDone) || alreadyAttempted;
+    const unlocked = naturalUnlocked || !!state.devExamUnlock;
+    const unlockedByDev = !naturalUnlocked && !!state.devExamUnlock;
+
+    return {
+      unlocked,
+      naturalUnlocked,
+      unlockedByDev,
+      foundationDone,
+      pitfallsDone,
+      trainDone,
+      exDone,
+      totalEx
+    };
+  }
+
+  function openModule(id, targetStep) {
     const mod = MODULES.find((m) => m.id === id);
     if (!mod) return;
     destroyActiveMedia();
+    closeReviewDrawer();
+
+    const safeStep = targetStep && STEP_ORDER.includes(targetStep) ? targetStep : "explain";
     state.activeModuleId = id;
-    state.activeStep = "explain";
+    state.activeStep = safeStep;
     state.examSubmitted = false;
     state.quizSelected = null;
 
-    markStepReached(id, "explain");
+    // Only advance stepProgress monotonically if not jumping from review directly ahead to exam
+    if (safeStep === "exam" && !getExamLockStatus(mod).unlocked) {
+      state.inProgressIds.add(id);
+      recordLastLocation(id, safeStep);
+      persistAll();
+    } else {
+      markStepReached(id, safeStep);
+    }
 
     const overlay = document.getElementById("lesson-overlay");
     if (overlay) {
@@ -276,9 +382,19 @@
       overlay.scrollTop = 0;
     }
     document.body.style.overflow = "hidden";
+    renderHeaderState();
     renderUnitView();
     renderProgressStrip();
     renderModulesGrid();
+  }
+
+  function resumeLastLocation() {
+    const info = getValidLastLocation();
+    if (!info) {
+      showToast("ابدأ أي وحدة لتفعيل الاستئناف السريع");
+      return;
+    }
+    openModule(info.mod.id, info.step);
   }
 
   function closeModule() {
@@ -287,6 +403,7 @@
     const overlay = document.getElementById("lesson-overlay");
     if (overlay) overlay.hidden = true;
     document.body.style.overflow = "";
+    renderHeaderState();
     renderProgressStrip();
     renderModulesGrid();
   }
@@ -301,9 +418,16 @@
       const nextStep = STEP_ORDER[curIdx + 1];
       state.activeStep = nextStep;
       state.examSubmitted = false;
-      markStepReached(mod.id, nextStep);
+      // Preserve soft exam lock: don't bump stepProgress to 4 until exam is actually unlocked/completed
+      if (nextStep === "exam" && !getExamLockStatus(mod).unlocked) {
+        recordLastLocation(mod.id, nextStep);
+        persistAll();
+      } else {
+        markStepReached(mod.id, nextStep);
+      }
       const overlay = document.getElementById("lesson-overlay");
       if (overlay) overlay.scrollTop = 0;
+      renderHeaderState();
       renderUnitView();
       return;
     }
@@ -320,10 +444,16 @@
       return;
     }
     destroyActiveMedia();
-    state.activeStep = STEP_ORDER[curIdx - 1];
+    const prevStep = STEP_ORDER[curIdx - 1];
+    state.activeStep = prevStep;
     state.examSubmitted = false;
+    if (state.activeModuleId != null) {
+      recordLastLocation(state.activeModuleId, prevStep);
+      persistAll();
+    }
     const overlay = document.getElementById("lesson-overlay");
     if (overlay) overlay.scrollTop = 0;
+    renderHeaderState();
     renderUnitView();
   }
 
@@ -332,16 +462,128 @@
     if (modId == null) return;
     if (state.needsReviewIds.has(modId)) {
       state.needsReviewIds.delete(modId);
-      showToast("أُزيلت الوحدة من قائمة إعادة المراجعة");
+      delete state.reviewMarks[modId];
+      showToast("أُزيلت الوحدة من قائمة للمراجعة لاحقاً");
     } else {
       state.needsReviewIds.add(modId);
+      state.reviewMarks[modId] = { step: state.activeStep, ts: Date.now() };
       state.completedIds.delete(modId);
-      showToast("حُفظت الوحدة في قائمة «إعادة المراجعة»");
+      showToast(`حُفظت في «للمراجعة لاحقاً» · ${STEP_TITLES[state.activeStep]}`);
     }
     persistAll();
+    renderHeaderState();
     renderUnitView();
     renderProgressStrip();
     renderModulesGrid();
+    if (state.reviewOpen) renderReviewDrawer();
+  }
+
+  function removeReviewItem(modId) {
+    state.needsReviewIds.delete(modId);
+    delete state.reviewMarks[modId];
+    persistAll();
+    renderHeaderState();
+    renderProgressStrip();
+    renderModulesGrid();
+    renderReviewDrawer();
+    if (state.activeModuleId === modId) renderUnitView();
+    showToast("أُزيل العنصر من قائمة المراجعة");
+  }
+
+  function openReviewDrawer() {
+    state.menuOpen = false;
+    state.reviewOpen = true;
+    renderHeaderState();
+    const drawer = document.getElementById("review-drawer");
+    if (drawer) drawer.hidden = false;
+    renderReviewDrawer();
+  }
+
+  function closeReviewDrawer() {
+    state.reviewOpen = false;
+    const drawer = document.getElementById("review-drawer");
+    if (drawer) drawer.hidden = true;
+  }
+
+  function renderReviewDrawer() {
+    const body = document.getElementById("rv-body");
+    if (!body) return;
+
+    const ids = Array.from(state.needsReviewIds).sort((a, b) => {
+      const ta = Number((state.reviewMarks[a] && state.reviewMarks[a].ts) || 0);
+      const tb = Number((state.reviewMarks[b] && state.reviewMarks[b].ts) || 0);
+      return tb - ta || a - b;
+    });
+
+    if (!ids.length) {
+      body.innerHTML = `
+        <div class="empty-state">
+          لا توجد وحدات أو محطات معلّمة للمراجعة حالياً.<br/>
+          <span style="font-size:0.84rem;color:var(--text-muted)">اضغط زر «إعادة المراجعة» أسفل أي محطة لإضافتها هنا.</span>
+        </div>`;
+      return;
+    }
+
+    body.innerHTML = `<div class="review-list">
+      ${ids
+        .map((id) => {
+          const mod = MODULES.find((m) => m.id === id);
+          if (!mod) return "";
+          const mark = state.reviewMarks[id];
+          const reachedIdx = Math.max(0, Math.min(3, Number(state.stepProgress[id] || 1) - 1));
+          const stepKey = mark && STEP_ORDER.includes(mark.step) ? mark.step : STEP_ORDER[reachedIdx];
+          const prog = computeUnitProgress(id);
+          return `
+            <article class="review-item-card">
+              <div class="review-item-meta">
+                <strong class="review-item-title">${TEX.escapeHtml(mod.title)}</strong>
+                <span class="review-item-sub">${STEP_TITLES[stepKey]} · التقدّم ${prog.pct}%</span>
+              </div>
+              <div class="review-item-actions">
+                <button type="button" class="btn btn-primary" data-rv-open="${id}" data-rv-step="${stepKey}">فتح المحطة</button>
+                <button type="button" class="btn btn-outline" data-rv-remove="${id}">إزالة</button>
+              </div>
+            </article>`;
+        })
+        .join("")}
+    </div>`;
+
+    body.querySelectorAll("[data-rv-open]").forEach((btn) => {
+      btn.onclick = () => {
+        const modId = Number(btn.getAttribute("data-rv-open"));
+        const stepKey = btn.getAttribute("data-rv-step") || "explain";
+        openModule(modId, stepKey);
+      };
+    });
+    body.querySelectorAll("[data-rv-remove]").forEach((btn) => {
+      btn.onclick = () => removeReviewItem(Number(btn.getAttribute("data-rv-remove")));
+    });
+  }
+
+  function openQuickInspect() {
+    state.menuOpen = false;
+    renderHeaderState();
+    PHASE2.openQuickInspectModal(
+      {
+        modules: MODULES,
+        devExamUnlock: state.devExamUnlock,
+        reviewCount: state.needsReviewIds.size,
+        katexLoaded: !!window.katex,
+        speechSupported: typeof window !== "undefined" && "speechSynthesis" in window
+      },
+      {
+        onToggleExamUnlock: (next) => {
+          state.devExamUnlock = !!next;
+          persistAll();
+          renderHeaderState();
+          if (state.activeModuleId !== null) renderUnitView();
+          showToast(next ? "تم تفعيل فتح الامتحان يدوياً للمراجعة" : "تمت العودة للقفل التدريجي الطبيعي للامتحان");
+        },
+        onOpenUnitExam: (modId) => {
+          openModule(modId, "exam");
+        }
+      }
+    );
   }
 
   // STEP 1 — أولاً: التأسيس (Rules + HTML5/Arabic Speech Audio Player under EVERY rule!)
@@ -592,8 +834,41 @@
     `;
   }
 
-  // STEP 4 — رابعاً: الامتحان (Updates training level & % on the main unit card!)
+  // STEP 4 — رابعاً: الامتحان (Soft Progressive Lock + Quick Inspect Manual Unlock!)
   function renderExamStep(mod) {
+    const lock = getExamLockStatus(mod);
+    if (!lock.unlocked) {
+      return `
+        <div class="tab-panel" data-panel="exam">
+          <div class="exam-lock-card">
+            <div class="exam-lock-icon" aria-hidden="true">🔒</div>
+            <h3 class="exam-lock-title">الامتحان جاهز بعد إتمام المحطات السابقة</h3>
+            <p class="exam-lock-desc">
+              لضمان أفضل نتيجة، يُفعَّل الامتحان الختامي تلقائياً بعد المرور بالتأسيس والفخوخ والتنبيهات وإتمام تمارين التدريب (${lock.exDone}/${lock.totalEx}).
+            </p>
+            <div class="exam-lock-list">
+              <div class="exam-lock-row ${lock.foundationDone ? "is-done" : "is-pending"}">
+                <span>${lock.foundationDone ? "✓" : "○"}</span>
+                <span>أولاً — التأسيس</span>
+              </div>
+              <div class="exam-lock-row ${lock.pitfallsDone ? "is-done" : "is-pending"}">
+                <span>${lock.pitfallsDone ? "✓" : "○"}</span>
+                <span>ثانياً — الفخوخ والتنبيهات</span>
+              </div>
+              <div class="exam-lock-row ${lock.trainDone ? "is-done" : "is-pending"}">
+                <span>${lock.trainDone ? "✓" : "○"}</span>
+                <span>ثالثاً — التدريب (${lock.exDone} / ${lock.totalEx} تمارين منجزة)</span>
+              </div>
+            </div>
+            <div class="exam-lock-actions">
+              <button type="button" class="btn btn-primary" id="exam-goto-train-btn">العودة لإكمال التدريب</button>
+              <button type="button" class="btn btn-outline" id="exam-open-qi-btn">🛠 فتح وضع الفحص السريع</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     const ch = mod.examChallenge;
     const prevAttempt = state.examAttempts[mod.id] || null;
     const isLocked = !state.examSubmitted;
@@ -603,6 +878,14 @@
 
     return `
       <div class="tab-panel" data-panel="exam">
+        ${
+          lock.unlockedByDev
+            ? `<div class="callout is-amber">
+                <span class="callout-label">وضع الفحص السريع مفعّل</span>
+                <p>تم فتح هذا الامتحان يدوياً للمراجعة والاختبار قبل إنهاء جميع التمارين (${lock.exDone}/${lock.totalEx}).</p>
+              </div>`
+            : ""
+        }
         <div class="exam-banner">
           <div>
             <strong>${isLocked ? "الامتحان الختامي للوحدة" : "نتيجة الامتحان جاهزة"}</strong>
@@ -807,8 +1090,20 @@
       };
     });
 
-    // Smart Input Combo (Step 4)
-    if (state.activeStep === "exam" && mod.examChallenge) {
+    // Soft Exam Lock buttons (Step 4 when locked)
+    overlay.querySelector("#exam-goto-train-btn")?.addEventListener("click", () => {
+      state.activeStep = "train";
+      recordLastLocation(mod.id, "train");
+      persistAll();
+      renderHeaderState();
+      const ov = document.getElementById("lesson-overlay");
+      if (ov) ov.scrollTop = 0;
+      renderUnitView();
+    });
+    overlay.querySelector("#exam-open-qi-btn")?.addEventListener("click", openQuickInspect);
+
+    // Smart Input Combo (Step 4 when unlocked)
+    if (state.activeStep === "exam" && getExamLockStatus(mod).unlocked && mod.examChallenge) {
       const spEl = overlay.querySelector("#exam-scratchpad-mount");
       const kpEl = overlay.querySelector("#exam-keypad-mount");
       if (spEl) activeScratchpad = SMART.createScratchpad(spEl);
@@ -904,7 +1199,8 @@
   function requestOpenCheatsheet() {
     state.menuOpen = false;
     renderHeaderState();
-    const inActiveExam = state.activeModuleId !== null && state.activeStep === "exam" && !state.examSubmitted;
+    const activeMod = state.activeModuleId !== null ? MODULES.find((m) => m.id === state.activeModuleId) : null;
+    const inActiveExam = !!(activeMod && state.activeStep === "exam" && !state.examSubmitted && getExamLockStatus(activeMod).unlocked);
     if (inActiveExam) {
       const dlg = document.getElementById("confirm-dialog");
       if (dlg) dlg.hidden = false;
@@ -996,6 +1292,13 @@
       window.scrollTo({ top: 0, behavior: "smooth" });
     });
 
+    document.getElementById("hdr-resume-btn")?.addEventListener("click", resumeLastLocation);
+    document.getElementById("hdr-review-btn")?.addEventListener("click", openReviewDrawer);
+    document.getElementById("rv-close-btn")?.addEventListener("click", closeReviewDrawer);
+    document.getElementById("review-drawer")?.addEventListener("click", (e) => {
+      if (e.target.id === "review-drawer") closeReviewDrawer();
+    });
+
     document.getElementById("hdr-cheatsheet-btn")?.addEventListener("click", requestOpenCheatsheet);
     document.getElementById("hdr-menu-btn")?.addEventListener("click", () => {
       state.menuOpen = !state.menuOpen;
@@ -1022,6 +1325,7 @@
       state.menuOpen = false; renderHeaderState();
       PHASE2.openBackupModal({ onToast: showToast, onStateReload: reloadFromStorage });
     });
+    document.getElementById("qm-dev-btn")?.addEventListener("click", openQuickInspect);
 
     document.getElementById("search-input")?.addEventListener("input", (e) => {
       state.searchQuery = e.target.value || "";
@@ -1050,14 +1354,13 @@
       openCheatsheet();
     });
 
-    document.getElementById("dev-inspector-btn")?.addEventListener("click", () => {
-      showToast(`DEV: ${MODULES.length} وحدة · ${Object.keys(VISUALS.registry).length} SVG · KaTeX=${!!window.katex}`);
-    });
+    document.getElementById("dev-inspector-btn")?.addEventListener("click", openQuickInspect);
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         const gm = document.getElementById("generic-modal");
         if (gm && !gm.hidden) PHASE2.closeModal();
+        else if (state.reviewOpen) closeReviewDrawer();
         else if (state.csOpen) closeCheatsheet();
         else if (state.menuOpen) { state.menuOpen = false; renderHeaderState(); }
         else if (state.activeModuleId !== null) closeModule();

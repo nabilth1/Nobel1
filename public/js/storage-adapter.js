@@ -19,6 +19,9 @@
     examAttempts: "masar_exam_attempts",
     collapsedStages: "masar_collapsed_stages",
     stepProgress: "masar_step_progress",
+    lastLocation: "masar_last_location",
+    reviewMarks: "masar_review_marks",
+    devExamUnlock: "masar_dev_exam_unlock",
     stageExams: "masar_stage_exams",
     errorReports: "masar_error_reports",
     schemaVersion: "masar_schema_version"
@@ -68,6 +71,31 @@
     return out;
   }
 
+  const VALID_STEPS = new Set(["explain", "pitfalls", "train", "exam"]);
+
+  function sanitizeLastLocation(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+    const modId = Number(raw.moduleId);
+    const step = String(raw.step || "explain");
+    if (!Number.isInteger(modId) || modId < 1 || modId > 200) return null;
+    if (!VALID_STEPS.has(step)) return null;
+    return { moduleId: modId, step, ts: Number(raw.ts || 0) };
+  }
+
+  function sanitizeReviewMarks(raw) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out = {};
+    Object.keys(raw).forEach((k) => {
+      const modId = Number(k);
+      if (!Number.isInteger(modId) || modId < 1 || modId > 200) return;
+      const entry = raw[k];
+      if (!entry || typeof entry !== "object") return;
+      const step = VALID_STEPS.has(String(entry.step)) ? String(entry.step) : "explain";
+      out[modId] = { step, ts: Number(entry.ts || 0) };
+    });
+    return out;
+  }
+
   function createEmptyState() {
     return {
       schemaVersion: SCHEMA_VERSION,
@@ -80,6 +108,9 @@
       examAttempts: {},
       collapsedStages: [],
       stepProgress: {},
+      lastLocation: null,
+      reviewMarks: {},
+      devExamUnlock: false,
       stageExams: {},
       errorReports: []
     };
@@ -87,6 +118,7 @@
 
   function loadState() {
     const rawDark = localStorage.getItem(KEYS.dark);
+    const rawDevUnlock = localStorage.getItem(KEYS.devExamUnlock);
     const state = {
       schemaVersion: SCHEMA_VERSION,
       dark: rawDark === "1",
@@ -100,6 +132,9 @@
         ? safeReadJson(KEYS.collapsedStages, []).map(String)
         : [],
       stepProgress: safeReadJson(KEYS.stepProgress, {}),
+      lastLocation: sanitizeLastLocation(safeReadJson(KEYS.lastLocation, null)),
+      reviewMarks: sanitizeReviewMarks(safeReadJson(KEYS.reviewMarks, {})),
+      devExamUnlock: rawDevUnlock === "1",
       stageExams: safeReadJson(KEYS.stageExams, {}),
       errorReports: Array.isArray(safeReadJson(KEYS.errorReports, []))
         ? safeReadJson(KEYS.errorReports, [])
@@ -151,6 +186,15 @@
       safeWrite(KEYS.collapsedStages, Array.isArray(arr) ? arr.map(String) : []);
     }
     if ("stepProgress" in s) safeWrite(KEYS.stepProgress, s.stepProgress || {});
+    if ("lastLocation" in s) {
+      const cleanLoc = sanitizeLastLocation(s.lastLocation);
+      if (cleanLoc) safeWrite(KEYS.lastLocation, cleanLoc);
+      else {
+        try { localStorage.removeItem(KEYS.lastLocation); } catch (_err) {}
+      }
+    }
+    if ("reviewMarks" in s) safeWrite(KEYS.reviewMarks, sanitizeReviewMarks(s.reviewMarks));
+    if ("devExamUnlock" in s) safeWrite(KEYS.devExamUnlock, s.devExamUnlock ? "1" : "0");
     if ("stageExams" in s) safeWrite(KEYS.stageExams, s.stageExams || {});
     if ("errorReports" in s) safeWrite(KEYS.errorReports, Array.isArray(s.errorReports) ? s.errorReports : []);
     safeWrite(KEYS.schemaVersion, String(SCHEMA_VERSION));
@@ -207,6 +251,9 @@
       examAttempts: payload.examAttempts && typeof payload.examAttempts === "object" && !Array.isArray(payload.examAttempts) ? payload.examAttempts : {},
       collapsedStages: Array.isArray(payload.collapsedStages) ? payload.collapsedStages.map(String) : [],
       stepProgress: payload.stepProgress && typeof payload.stepProgress === "object" && !Array.isArray(payload.stepProgress) ? payload.stepProgress : {},
+      lastLocation: sanitizeLastLocation(payload.lastLocation),
+      reviewMarks: sanitizeReviewMarks(payload.reviewMarks),
+      devExamUnlock: typeof payload.devExamUnlock === "boolean" ? payload.devExamUnlock : undefined,
       stageExams: payload.stageExams && typeof payload.stageExams === "object" && !Array.isArray(payload.stageExams) ? payload.stageExams : {},
       errorReports: Array.isArray(payload.errorReports) ? payload.errorReports : []
     };
@@ -240,6 +287,19 @@
     Object.keys(incoming.stepProgress || {}).forEach((k) => {
       mergedStepProgress[k] = Math.max(Number(mergedStepProgress[k] || 0), Number(incoming.stepProgress[k] || 0));
     });
+    const mergedReviewMarks = { ...(current.reviewMarks || {}) };
+    Object.keys(incoming.reviewMarks || {}).forEach((k) => {
+      const cur = mergedReviewMarks[k];
+      const inc = incoming.reviewMarks[k];
+      if (!cur || Number(inc.ts || 0) >= Number(cur.ts || 0)) mergedReviewMarks[k] = inc;
+    });
+    const mergedLastLocation = (() => {
+      const a = current.lastLocation;
+      const b = incoming.lastLocation;
+      if (!a) return b || null;
+      if (!b) return a;
+      return Number(b.ts || 0) >= Number(a.ts || 0) ? b : a;
+    })();
     const mergedExams = { ...current.examAttempts };
     Object.keys(incoming.examAttempts).forEach((k) => {
       const cur = mergedExams[k];
@@ -272,6 +332,9 @@
       examAttempts: mergedExams,
       collapsedStages: Array.from(new Set([...current.collapsedStages, ...incoming.collapsedStages])),
       stepProgress: mergedStepProgress,
+      lastLocation: mergedLastLocation,
+      reviewMarks: mergedReviewMarks,
+      devExamUnlock: incoming.devExamUnlock !== undefined ? incoming.devExamUnlock : current.devExamUnlock,
       stageExams: mergedStageExams,
       errorReports: mergedReports
     };

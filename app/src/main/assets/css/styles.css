@@ -2536,4 +2536,429 @@ html.dark .ap-play-btn.is-playing {
   }
 }
 
+/* =====================================================================
+ * Phase 4: Resume Button, Review Queue Drawer, Soft Exam Lock,
+ *          Quick Inspect Modal & Audio Fallback Notice (ZERO PURPLE)
+ * ===================================================================== */
+
+.hdr-resume-btn,
+.hdr-review-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  min-width: 42px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.12s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.hdr-resume-btn {
+  background: var(--accent);
+  color: #FFFFFF;
+  border: 1px solid var(--accent-strong);
+}
+
+html.dark .hdr-resume-btn {
+  color: #0B1220;
+}
+
+.hdr-resume-btn:hover {
+  background: var(--accent-strong);
+  transform: translateY(-1px);
+}
+
+.hdr-review-btn {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+}
+
+.hdr-review-btn:hover {
+  border-color: var(--amber);
+  background: var(--amber-tint);
+}
+
+.hdr-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--amber);
+  color: #FFFFFF;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+html.dark .hdr-count-badge {
+  color: #0B1220;
+}
+
+/* Prominent Top Resume Banner (shows exact unit + station cleanly on mobile too) */
+.resume-banner {
+  width: 100%;
+}
+
+.resume-banner-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, var(--accent-soft) 0%, var(--surface) 60%);
+  border: 1px solid rgba(13, 138, 127, 0.35);
+  border-inline-start: 4px solid var(--accent);
+  color: var(--text);
+  text-align: right;
+  font-family: inherit;
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.resume-banner-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+  border-color: var(--accent);
+}
+
+.resume-banner-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  font-weight: 800;
+  flex-shrink: 0;
+}
+
+html.dark .resume-banner-icon {
+  color: #0B1220;
+}
+
+.resume-banner-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.resume-banner-eyebrow {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--accent-text);
+}
+
+.resume-banner-title {
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.resume-banner-sub {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.resume-banner-cta {
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #FFFFFF;
+  font-size: 0.82rem;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+html.dark .resume-banner-cta {
+  color: #0B1220;
+}
+
+/* Integrated Review Later Drawer List */
+.review-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.review-item-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--amber);
+}
+
+.review-item-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.review-item-title {
+  font-family: var(--font-heading);
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.review-item-sub {
+  font-size: 0.8rem;
+  color: var(--amber-text);
+  font-weight: 600;
+}
+
+.review-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.review-item-actions .btn {
+  min-height: 44px;
+  flex: 1 1 120px;
+  justify-content: center;
+}
+
+/* Soft Progressive Exam Lock Card */
+.exam-lock-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 14px;
+  padding: 24px 20px;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-inline-start: 4px solid var(--amber);
+  box-shadow: var(--shadow-sm);
+}
+
+.exam-lock-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--amber-soft);
+  color: var(--amber-text);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.4rem;
+}
+
+.exam-lock-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text);
+}
+
+.exam-lock-desc {
+  margin: 0;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+  line-height: 1.6;
+}
+
+.exam-lock-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.exam-lock-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.exam-lock-row.is-done {
+  color: var(--success);
+}
+
+.exam-lock-row.is-pending {
+  color: var(--text-muted);
+}
+
+.exam-lock-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.exam-lock-actions .btn {
+  min-height: 46px;
+}
+
+/* Quick Inspect Modal */
+.qi-toggle-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.qi-toggle-card.is-active {
+  background: var(--amber-tint);
+  border-color: var(--amber);
+}
+
+.qi-toggle-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 200px;
+}
+
+.qi-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 8px;
+}
+
+.qi-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.qi-stat-val {
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--accent-text);
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.qi-stat-lbl {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Audio Source Badge & Fallback Notice */
+.ap-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ap-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ap-source-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.ap-source-badge.is-native {
+  background: var(--success-soft);
+  color: var(--success);
+  border: 1px solid var(--success-border);
+}
+
+.ap-source-badge.is-fallback {
+  background: var(--amber-tint);
+  color: var(--amber-text);
+  border: 1px solid rgba(217, 119, 6, 0.28);
+}
+
+.ap-html-audio {
+  display: none;
+}
+
+.ap-fallback-note {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px dashed var(--border-strong);
+  line-height: 1.5;
+}
+
+.ap-fallback-note.is-warn {
+  color: var(--amber-text);
+  background: var(--amber-tint);
+  border-color: rgba(217, 119, 6, 0.4);
+}
+
+@media (max-width: 600px) {
+  .hdr-resume-btn .hdr-btn-label,
+  .hdr-review-btn .hdr-btn-label,
+  .hdr-cheatsheet-btn .cs-btn-label {
+    display: none;
+  }
+  .hdr-resume-btn,
+  .hdr-review-btn,
+  .hdr-cheatsheet-btn {
+    padding: 0 10px;
+  }
+  .resume-banner-cta {
+    display: none;
+  }
+}
+
+@media print {
+  #review-drawer,
+  .resume-banner,
+  .hdr-resume-btn,
+  .hdr-review-btn {
+    display: none !important;
+  }
+}
+
+
 
