@@ -384,6 +384,49 @@
       </div>`;
   }
 
+  // Phase 12 (Photomath-inspired): Labels what algebraically changed between two consecutive lines
+  function detectTransformLabel(prevFormula, currFormula, stepText) {
+    const t = cleanSnippet(`${stepText || ""} ${prevFormula || ""} ${currFormula || ""}`);
+    const p = cleanSnippet(prevFormula || "");
+    const c = cleanSnippet(currFormula || "");
+
+    if ((p.includes("≤") && c.includes("≥")) || (p.includes("≥") && c.includes("≤")) || (p.includes("<") && c.includes(">") && /سالب|−/.test(t)) || (p.includes(">") && c.includes("<") && /سالب|−/.test(t))) {
+      return "قلب جهة المتراجحة (ضرب/قسمة بسالب)";
+    }
+    if (/نقل|ننقل|بعكس الإشارة/.test(t)) return "نقل حدّ بعكس الإشارة";
+    if (/مرافق/.test(t)) return "الضرب بالمرافق لإزالة الجذر";
+    if (/اختصار|العامل الصفري/.test(t)) return "اختصار العامل المشترك";
+    if (/تحليل|فرق مربعين|قوسين/.test(t)) return "تحليل إلى جداء عوامل";
+    if (/مميّز|Δ/.test(t)) return "تطبيق قانون المميّز Δ";
+    if (/قاعدة السلسلة|مشتق الداخل/.test(t)) return "تطبيق قاعدة السلسلة";
+    if (/ثابت التكامل|\+\s*C/.test(c)) return "إضافة ثابت التكامل +C";
+    if (/شرط التعريف|قيمة ممنوعة|≠/.test(t)) return "فحص شرط التعريف والمجال";
+    if (/مطلق|فرعين/.test(t)) return "فكّ القيمة المطلقة إلى فرعين";
+    if (/مشتق|f'\(/.test(t)) return "تطبيق قاعدة الاشتقاق";
+    if (/تعويض/.test(t)) return "تعويض مباشر وتبسيط";
+    if (/مجموع|المتتالية|حد/.test(t)) return "التعويض في قانون المتتالية";
+    if (/محدد|قطر/.test(t)) return "حساب المحدد (الرئيسي − الثانوي)";
+    if (/قسم/.test(t)) return "قسمة الطرفين والتبسيط";
+    return "تحويل جبري وتبسيط";
+  }
+
+  function renderTransformDiffHtml(prevFormula, currFormula, stepText) {
+    const tex = typeof window !== "undefined" ? window.MASAR_TEX : null;
+    const renderInlineMath = tex && typeof tex.renderInlineMath === "function"
+      ? (f) => tex.renderInlineMath(f)
+      : (f) => escapeAttr(f);
+    const label = detectTransformLabel(prevFormula, currFormula, stepText);
+    const cleanPrev = cleanSnippet(prevFormula || "").replace(/\\\(|\\\)/g, "").trim();
+    if (!cleanPrev) {
+      return `<div class="transform-chip-row"><span class="transform-diff-chip">↓ ${escapeAttr(label)}</span></div>`;
+    }
+    return `
+      <div class="transform-diff-strip" aria-label="التحوّل من الخطوة السابقة">
+        <span class="transform-prev-line">${renderInlineMath(cleanPrev)}</span>
+        <span class="transform-diff-chip">↓ ${escapeAttr(label)}</span>
+      </div>`;
+  }
+
   function renderHintCardHtml(summaryHint, hintSteps, opts) {
     const options = opts || {};
     const tex = typeof window !== "undefined" ? window.MASAR_TEX : null;
@@ -504,6 +547,8 @@
     generateHintSteps,
     getStepReason,
     renderWhyToggleHtml,
+    detectTransformLabel,
+    renderTransformDiffHtml,
     renderHintCardHtml,
     attachHintStepsToAllData,
     attachedCounts

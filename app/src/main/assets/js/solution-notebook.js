@@ -203,6 +203,14 @@
     const stepFormulas = Array.isArray(options.stepFormulas) ? options.stepFormulas : [];
     const generalHint = options.generalHint || "";
     const title = options.title || "دفتر الحل خطوة بخطوة";
+    const eqText = String(options.equation || "").replace(/\\\(|\\\)/g, "").trim();
+    const tex = typeof window !== "undefined" ? window.MASAR_TEX : null;
+    const eqHtml = eqText
+      ? `<div class="snb-eq-context" aria-label="المعادلة المرجعية">
+          <span class="snb-eq-lbl">المعادلة:</span>
+          <span class="snb-eq-math">${tex && typeof tex.renderInlineMath === "function" ? tex.renderInlineMath(eqText) : escapeAttr(eqText)}</span>
+        </div>`
+      : "";
 
     const all = loadAll();
     const existing = all[nbKey] || {};
@@ -251,6 +259,7 @@
           <span class="snb-badge" data-snb-badge ${savedCount ? "" : "hidden"}>${savedCount ? savedCount + " محفوظ" : ""}</span>
         </button>
         <div class="snb-panel" data-snb-panel hidden>
+          ${eqHtml}
           <div class="snb-symbols" role="toolbar" aria-label="رموز رياضية سريعة">
             ${SYMBOLS.map((sym) => `<button type="button" class="snb-sym-btn${sym === "( )" ? " is-wide" : ""}" data-snb-sym="${escapeAttr(sym)}" title="إدراج ${escapeAttr(sym)}">${escapeAttr(sym)}</button>`).join("")}
           </div>

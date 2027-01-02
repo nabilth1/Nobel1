@@ -10,6 +10,7 @@
   const NOTEBOOK = window.MASAR_NOTEBOOK;
   const HINTS = window.MASAR_HINT_STEPS;
   const SPOT = window.MASAR_SPOT_ERRORS;
+  const TERMS = window.MASAR_TERMS;
   const STORAGE = window.MASAR_STORAGE;
   const PHASE2 = window.MASAR_PHASE2;
   const CONFIG = window.MASAR_CONFIG || { IS_BETA: false, SUPPORT_EMAIL: "", ENABLE_PHOTO_GRADING: false };
@@ -43,6 +44,7 @@
       lastLocation: saved.lastLocation || null, // { moduleId, step, ts }
       reviewMarks: saved.reviewMarks || {}, // { [moduleId]: { step, ts } }
       spotErrorsSolved: new Set(saved.spotErrorsSolved || []),
+      showEnTerms: !!saved.showEnTerms,
       devExamUnlock: !!saved.devExamUnlock,
 
       searchQuery: "",
@@ -92,6 +94,7 @@
       lastLocation: state.lastLocation,
       reviewMarks: state.reviewMarks,
       spotErrorsSolved: state.spotErrorsSolved,
+      showEnTerms: state.showEnTerms,
       devExamUnlock: state.devExamUnlock
     });
   }
@@ -239,6 +242,12 @@
     const themeBtn = document.getElementById("qm-theme-btn");
     if (themeBtn) {
       themeBtn.textContent = state.dark ? "الوضع النهاري (الورق الدافئ)" : "الوضع الليلي (الكحلي العميق)";
+    }
+
+    const enBtn = document.getElementById("qm-en-btn");
+    if (enBtn) {
+      enBtn.textContent = state.showEnTerms ? "المصطلحات الإنجليزية (EN): مفعّلة ✓" : "المصطلحات الإنجليزية (EN): مغلقة";
+      enBtn.classList.toggle("is-active", state.showEnTerms);
     }
 
     const menuBackdrop = document.getElementById("quick-menu-backdrop");
@@ -682,6 +691,7 @@
             const exStepsHtml = (ex.steps || [])
               .map((stp, si) => {
                 const stpId = `m${mod.id}-r${ri}-ex${ei}-s${si}`;
+                const prevFormula = si > 0 && ex.steps[si - 1] ? ex.steps[si - 1].formula || "" : "";
                 let stpFormulaHtml = "";
                 if (stp.formula) {
                   const stpRendered = TEX.renderBlock(stp.formula, { cuePrefix: stpId, returnCues: true });
@@ -690,6 +700,9 @@
                   activeExStepCues[`${ri}:${ei}:${si}`] = sCues;
                   registerCues(sCues, ex.audioUrl || "");
                 }
+                const diffHtml = si > 0 && HINTS && typeof HINTS.renderTransformDiffHtml === "function"
+                  ? HINTS.renderTransformDiffHtml(prevFormula, stp.formula || "", `${stp.title || ""} ${stp.text || ""}`)
+                  : "";
                 const whyHtml = (HINTS && typeof HINTS.renderWhyToggleHtml === "function")
                   ? HINTS.renderWhyToggleHtml(
                       stp.reason || (HINTS.getStepReason ? HINTS.getStepReason(`${stp.title || ""} ${stp.text || ""} ${stp.formula || ""}`) : ""),
@@ -700,6 +713,7 @@
                   <div class="rule-ex-step" data-step-id="${stpId}">
                     <span class="step-num" aria-hidden="true">${si + 1}</span>
                     <div class="step-body">
+                      ${diffHtml}
                       <div class="step-head-why">
                         <strong>${TEX.escapeHtml(stp.title)}</strong>
                         ${whyHtml ? `<button type="button" class="why-step-btn" data-why-toggle="why-ex-${stpId}" aria-expanded="false" aria-controls="why-ex-${stpId}" title="ليش عملنا هيك؟" aria-label="ليش عملنا هيك؟">(؟)</button>` : ""}
@@ -713,7 +727,7 @@
               .join("");
 
             const exHintSteps = (HINTS && typeof HINTS.generateHintSteps === "function")
-              ? (ex.hintSteps || HINTS.generateHintSteps(ex, { kind: "example", key: `ex:${mod.id}:${ri}:${ei}`, formula: (ex.steps && ex.steps[0] && ex.steps[0].formula) || "", prompt: ex.prompt || "" }))
+              ? (ex.hintSteps || HINTS.generateHintSteps(ex, { kind: "example", key: `ex:${mod.id}:${ri}:${ei}`, formula: "", prompt: ex.prompt || "" }))
               : [];
             const exHintHtml = (HINTS && typeof HINTS.renderHintCardHtml === "function" && exHintSteps.length)
               ? `<details class="hint-disclosure">
@@ -723,16 +737,21 @@
               : "";
 
             return `
-              <article class="rule-example-card">
-                <div class="rule-ex-head">
-                  <h4 class="rule-ex-title">${TEX.escapeHtml(ex.title)}</h4>
-                  <p class="rule-ex-prompt">${TEX.renderInlineText(ex.prompt)}</p>
-                  ${exHintHtml}
+              <details class="rule-example-card ex-digest-card" ${ei === 0 ? "open" : ""}>
+                <summary class="ex-digest-summary">
+                  <span class="ex-digest-title">${TEX.escapeHtml(ex.title)}</span>
+                  <span class="ex-digest-badge">${ei === 0 ? "مثال موجّه" : "مثال إضافي"}</span>
+                </summary>
+                <div class="ex-digest-inner">
+                  <div class="rule-ex-head">
+                    <p class="rule-ex-prompt">${TEX.renderInlineText(ex.prompt)}</p>
+                    ${exHintHtml}
+                  </div>
+                  <div class="rule-ex-steps">${exStepsHtml}</div>
+                  <div class="audio-mount rule-ex-audio" data-audio-ex="${ri}:${ei}"></div>
+                  <div class="snb-mount" data-snb-ex="${ri}:${ei}"></div>
                 </div>
-                <div class="rule-ex-steps">${exStepsHtml}</div>
-                <div class="audio-mount rule-ex-audio" data-audio-ex="${ri}:${ei}"></div>
-                <div class="snb-mount" data-snb-ex="${ri}:${ei}"></div>
-              </article>`;
+              </details>`;
           })
           .join("");
 
@@ -788,29 +807,40 @@
       })
       .join("");
 
-    const visualsHtml =
-      Array.isArray(mod.visualAidIds) && mod.visualAidIds.length
-        ? `<section class="section-block">
-            <h3 class="section-title">الرسوم التفاعلية</h3>
-            ${mod.visualAidIds.map((vid) => `<div class="va-mount" data-va-mount="${vid}"></div>`).join("")}
-          </section>`
-        : "";
+    // Phase 12 (Brilliant-inspired): Attach hands-on visual intuition labs across geometry/algebra/calculus units
+    const extraVisualsMap = {
+      3: ["right-triangle-explorer"],
+      7: ["area-identity-explorer"],
+      12: ["sequence-bars-explorer"],
+      13: ["matrix-area-explorer"],
+      14: ["matrix-area-explorer"]
+    };
+    const mergedVisualIds = Array.from(new Set([...(Array.isArray(mod.visualAidIds) ? mod.visualAidIds : []), ...(extraVisualsMap[mod.id] || [])]));
+    const visualsHtml = mergedVisualIds.length
+      ? `<section class="section-block">
+          <h3 class="section-title">الحدس البصري والرسوم التفاعلية</h3>
+          ${mergedVisualIds.map((vid) => `<div class="va-mount" data-va-mount="${vid}"></div>`).join("")}
+        </section>`
+      : "";
 
     return `
       <div class="tab-panel" data-panel="explain">
-        <section class="section-block">
-          <div class="callout">
-            <span class="callout-label">الفكرة الجوهرية</span>
-            <p>${TEX.renderInlineText(mod.coreIdea)}</p>
+        <section class="section-block intuition-lead-section">
+          <div class="intuition-lead-card">
+            <div class="intuition-lead-head">
+              <span class="callout-label">الفكرة البصرية أولاً</span>
+              <span class="intuition-pace-pill">${(mod.rules || []).length} قواعد متدرّجة</span>
+            </div>
+            <p class="intuition-core">${TEX.renderInlineText(mod.coreIdea)}</p>
+            ${
+              mod.analogy
+                ? `<div class="intuition-analogy">
+                    <span class="intuition-analogy-tag">تشبيه سريع</span>
+                    <p>${TEX.renderInlineText(mod.analogy)}</p>
+                  </div>`
+                : ""
+            }
           </div>
-          ${
-            mod.analogy
-              ? `<div class="callout is-amber">
-                  <span class="callout-label">تشبيه يبسّط الفكرة</span>
-                  <p>${TEX.renderInlineText(mod.analogy)}</p>
-                </div>`
-              : ""
-          }
           ${
             prereq
               ? `<button type="button" class="btn btn-outline" style="align-self:flex-start" data-jump-mod="${prereq.id}">
@@ -1042,6 +1072,7 @@
             ${
               stage >= 2 && ex.step1
                 ? `<div class="revealed-step">
+                    ${HINTS && typeof HINTS.renderTransformDiffHtml === "function" ? HINTS.renderTransformDiffHtml(ex.formula || "", ex.step1.formula || "", `${ex.step1.title || ""} ${ex.step1.explanation || ""}`) : ""}
                     <div class="step-head-why">
                       <strong>الخطوة 1: ${TEX.escapeHtml(ex.step1.title)}</strong>
                       ${r1 ? `<button type="button" class="why-step-btn" data-why-toggle="${w1Id}" aria-expanded="false" aria-controls="${w1Id}" title="ليش عملنا هيك؟" aria-label="ليش عملنا هيك؟">(؟)</button>` : ""}
@@ -1056,6 +1087,7 @@
             ${
               stage >= 3 && ex.step2
                 ? `<div class="revealed-step">
+                    ${HINTS && typeof HINTS.renderTransformDiffHtml === "function" ? HINTS.renderTransformDiffHtml((ex.step1 && ex.step1.formula) || ex.formula || "", ex.step2.formula || "", `${ex.step2.title || ""} ${ex.step2.explanation || ""}`) : ""}
                     <div class="step-head-why">
                       <strong>الخطوة 2: ${TEX.escapeHtml(ex.step2.title)}</strong>
                       ${r2 ? `<button type="button" class="why-step-btn" data-why-toggle="${w2Id}" aria-expanded="false" aria-controls="${w2Id}" title="ليش عملنا هيك؟" aria-label="ليش عملنا هيك؟">(؟)</button>` : ""}
@@ -1070,6 +1102,7 @@
             ${
               stage >= 4 && ex.finalAnswer
                 ? `<div class="revealed-step is-final">
+                    ${HINTS && typeof HINTS.renderTransformDiffHtml === "function" ? HINTS.renderTransformDiffHtml((ex.step2 && ex.step2.formula) || "", ex.finalAnswer.formula || "", `${ex.finalAnswer.title || ""} ${ex.finalAnswer.explanation || ""}`) : ""}
                     <div class="step-head-why">
                       <strong>✓ ${TEX.escapeHtml(ex.finalAnswer.title)}</strong>
                       ${rF ? `<button type="button" class="why-step-btn" data-why-toggle="${wFId}" aria-expanded="false" aria-controls="${wFId}" title="ليش عملنا هيك؟" aria-label="ليش عملنا هيك؟">(؟)</button>` : ""}
@@ -1306,8 +1339,32 @@
 
       <main class="lesson-surface">
         <header class="lesson-head">
-          <span class="linear-step-indicator">الخطوة ${stepIdx + 1} من ${STEP_ORDER.length} · ${STEP_TITLES[state.activeStep]}</span>
+          <div class="lesson-head-top">
+            <span class="linear-step-indicator">الخطوة ${stepIdx + 1} من ${STEP_ORDER.length} · ${STEP_TITLES[state.activeStep]}</span>
+            <button type="button" class="en-inline-toggle${state.showEnTerms ? " is-active" : ""}" id="unit-en-toggle" title="إظهار أو إخفاء المصطلحات الإنجليزية">
+              EN ${state.showEnTerms ? "✓" : ""}
+            </button>
+          </div>
           <h2 class="lesson-title">${TEX.escapeHtml(mod.title)}</h2>
+          ${
+            state.showEnTerms && TERMS
+              ? `<div class="lesson-en-sub"><bdi dir="ltr">${TEX.escapeHtml(TERMS.getModuleEn(mod.id))}</bdi></div>${TERMS.renderTermChipsHtml(mod.id, TEX.escapeHtml)}`
+              : ""
+          }
+          ${(() => {
+            const p = computeUnitProgress(mod.id);
+            const labels = ["التأسيس", "الفخوخ", "التدريب", "الامتحان"];
+            const dots = labels
+              .map((lbl, i) => {
+                const cls = i < stepIdx ? "is-done" : i === stepIdx ? "is-current" : "is-pending";
+                return `<span class="mastery-node ${cls}"><span class="mastery-dot" aria-hidden="true">${i < stepIdx ? "✓" : i + 1}</span><span>${lbl}</span></span>`;
+              })
+              .join('<span class="mastery-connector" aria-hidden="true"></span>');
+            return `<div class="unit-mastery-strip" aria-label="تقدّم إتقان الوحدة: ${p.strengthLabel}">
+              <div class="mastery-nodes">${dots}</div>
+              <span class="mastery-status-pill is-${p.strengthKey}">${p.strengthLabel} · ${p.pct}%</span>
+            </div>`;
+          })()}
         </header>
         ${bodyHtml}
         <div style="margin-top:28px;padding-top:16px;border-top:1px dashed var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
@@ -1338,6 +1395,12 @@
     overlay.querySelector("#lesson-review-btn").onclick = toggleReviewCurrentUnit;
     overlay.querySelector("#lesson-next-btn").onclick = goToNextStep;
     overlay.querySelector("#unit-formula-fab")?.addEventListener("click", () => openUnitFormulaSheet(mod));
+    overlay.querySelector("#unit-en-toggle")?.addEventListener("click", () => {
+      state.showEnTerms = !state.showEnTerms;
+      persistAll();
+      renderHeaderState();
+      renderUnitView();
+    });
 
     overlay.querySelectorAll("[data-jump-mod]").forEach((btn) => {
       btn.onclick = () => openModule(Number(btn.getAttribute("data-jump-mod")));
@@ -1454,6 +1517,7 @@
             NOTEBOOK.mount(el, {
               key: `m${mod.id}:ex:${ri}:${ei}`,
               title: "دفتر الحل خطوة بخطوة",
+              equation: ((String(ex.prompt || "").match(/\\\(([\s\S]*?)\\\)/) || [])[1]) || "",
               stepHints: (ex.steps || []).map((s) => s.title || ""),
               stepFormulas: (ex.steps || []).map((s) => s.formula || ""),
               generalHint: ex.prompt || ""
@@ -1486,6 +1550,7 @@
           NOTEBOOK.mount(el, {
             key: `m${mod.id}:tr:${idx}`,
             title: "دفتر الحل خطوة بخطوة",
+            equation: ex.formula || "",
             stepHints: [
               ex.hint || "",
               (ex.step1 && ex.step1.title) || ex.hint || "",
@@ -1992,6 +2057,12 @@
     document.getElementById("qm-theme-btn")?.addEventListener("click", () => {
       state.dark = !state.dark;
       persistAll(); applyThemeAndFont(); renderHeaderState();
+    });
+    document.getElementById("qm-en-btn")?.addEventListener("click", () => {
+      state.showEnTerms = !state.showEnTerms;
+      persistAll(); renderHeaderState();
+      if (state.activeModuleId !== null) renderUnitView();
+      showToast(state.showEnTerms ? "تم إظهار المصطلحات الإنجليزية بجانب العربية" : "تم إخفاء المصطلحات الإنجليزية");
     });
     document.getElementById("qm-cheatsheet-btn")?.addEventListener("click", requestOpenCheatsheet);
     document.getElementById("qm-backup-btn")?.addEventListener("click", () => {

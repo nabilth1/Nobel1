@@ -28,6 +28,7 @@
     spotlightEnabled: "masar_spotlight_enabled",
     notebooks: "masar_solution_notebooks",
     spotErrorsSolved: "masar_spot_errors_solved",
+    showEnTerms: "masar_show_en_terms",
     schemaVersion: "masar_schema_version"
   });
 
@@ -127,7 +128,8 @@
       audioSpeed: 1,
       spotlightEnabled: true,
       notebooks: {},
-      spotErrorsSolved: []
+      spotErrorsSolved: [],
+      showEnTerms: false
     };
   }
 
@@ -159,7 +161,8 @@
       notebooks: safeReadJson(KEYS.notebooks, {}),
       spotErrorsSolved: Array.isArray(safeReadJson(KEYS.spotErrorsSolved, []))
         ? safeReadJson(KEYS.spotErrorsSolved, []).map(String)
-        : []
+        : [],
+      showEnTerms: localStorage.getItem(KEYS.showEnTerms) === "1"
     };
 
     if (!state.notebooks || typeof state.notebooks !== "object" || Array.isArray(state.notebooks)) {
@@ -229,6 +232,7 @@
       const arr = s.spotErrorsSolved instanceof Set ? Array.from(s.spotErrorsSolved) : s.spotErrorsSolved;
       safeWrite(KEYS.spotErrorsSolved, Array.isArray(arr) ? Array.from(new Set(arr.map(String))) : []);
     }
+    if ("showEnTerms" in s) safeWrite(KEYS.showEnTerms, s.showEnTerms ? "1" : "0");
     safeWrite(KEYS.schemaVersion, String(SCHEMA_VERSION));
     return true;
   }
@@ -291,7 +295,8 @@
       audioSpeed: payload.audioSpeed != null ? sanitizeAudioSpeed(payload.audioSpeed) : undefined,
       spotlightEnabled: typeof payload.spotlightEnabled === "boolean" ? payload.spotlightEnabled : undefined,
       notebooks: payload.notebooks && typeof payload.notebooks === "object" && !Array.isArray(payload.notebooks) ? payload.notebooks : {},
-      spotErrorsSolved: Array.isArray(payload.spotErrorsSolved) ? payload.spotErrorsSolved.map(String) : []
+      spotErrorsSolved: Array.isArray(payload.spotErrorsSolved) ? payload.spotErrorsSolved.map(String) : [],
+      showEnTerms: typeof payload.showEnTerms === "boolean" ? payload.showEnTerms : undefined
     };
     return { ok: true, data: clean, exportedAt: raw.exportedAt || null, fileVer };
   }
@@ -311,7 +316,8 @@
         audioSpeed: incoming.audioSpeed !== undefined ? incoming.audioSpeed : current.audioSpeed,
         spotlightEnabled: incoming.spotlightEnabled !== undefined ? incoming.spotlightEnabled : current.spotlightEnabled,
         notebooks: incoming.notebooks || {},
-        spotErrorsSolved: Array.isArray(incoming.spotErrorsSolved) ? incoming.spotErrorsSolved : []
+        spotErrorsSolved: Array.isArray(incoming.spotErrorsSolved) ? incoming.spotErrorsSolved : [],
+        showEnTerms: incoming.showEnTerms !== undefined ? incoming.showEnTerms : current.showEnTerms
       };
       saveState(merged);
       return { ok: true, mode: "replace", state: merged };
@@ -389,7 +395,8 @@
       audioSpeed: incoming.audioSpeed !== undefined ? incoming.audioSpeed : current.audioSpeed,
       spotlightEnabled: incoming.spotlightEnabled !== undefined ? incoming.spotlightEnabled : current.spotlightEnabled,
       notebooks: mergedNotebooks,
-      spotErrorsSolved: Array.from(new Set([...(current.spotErrorsSolved || []), ...(incoming.spotErrorsSolved || [])]))
+      spotErrorsSolved: Array.from(new Set([...(current.spotErrorsSolved || []), ...(incoming.spotErrorsSolved || [])])),
+      showEnTerms: incoming.showEnTerms !== undefined ? incoming.showEnTerms : current.showEnTerms
     };
     saveState(merged);
     return { ok: true, mode: "merge", state: merged };
