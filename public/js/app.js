@@ -297,13 +297,39 @@
     const revCount = state.needsReviewIds.size;
 
     container.innerHTML = `
-      <div class="progress-stats">
-        <span class="stat-item"><span class="stat-dot is-done"></span>الوحدات المكتملة: ${doneCount} / ${total}</span>
-        <span class="stat-item"><span class="stat-dot is-prog"></span>التقدّم العام: ${avgPct}%</span>
-        <span class="stat-item"><span class="stat-dot is-rev"></span>لإعادة المراجعة: ${revCount}</span>
+      <div class="home-overview-top">
+        <div class="home-overview-head">
+          <h1 class="home-overview-title">مسار تعلّم الرياضيات من الصفر</h1>
+          <span class="home-overview-badge">${total} وحدة تفاعلية</span>
+        </div>
+        <p class="home-overview-desc">تعلّم خطوة بخطوة بأسلوب التأسيس، ثم الفخوخ والتنبيهات، فالتدريب، فالامتحان، مع شرح صوتي وتتبع بصري ودفتر حل.</p>
       </div>
-      <div class="progress-bar-wrap" aria-label="نسبة التقدم العام ${avgPct}%">
-        <div class="progress-bar-fill" style="width:${avgPct}%"></div>
+      <div class="home-overview-stats" aria-label="ملخص الإحصائيات السريعة">
+        <span class="home-stat-chip">
+          <span class="stat-dot is-total" aria-hidden="true"></span>
+          <span>الوحدات الكلية:</span>
+          <strong class="home-stat-val">${total} وحدة</strong>
+        </span>
+        <span class="home-stat-chip">
+          <span class="stat-dot is-done" aria-hidden="true"></span>
+          <span>المُنجَزة:</span>
+          <strong class="home-stat-val">${doneCount} من ${total}</strong>
+        </span>
+        ${
+          revCount > 0
+            ? `<span class="home-stat-chip is-rev">
+                <span class="stat-dot is-rev" aria-hidden="true"></span>
+                <span>للمراجعة:</span>
+                <strong class="home-stat-val">${revCount}</strong>
+              </span>`
+            : ""
+        }
+      </div>
+      <div class="home-overview-bar-row">
+        <div class="progress-bar-wrap" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${avgPct}" aria-label="نسبة الإنجاز الإجمالية ${avgPct}%">
+          <div class="progress-bar-fill" style="width:${avgPct}%"></div>
+        </div>
+        <span class="home-overview-pct">${avgPct}%</span>
       </div>
     `;
   }
